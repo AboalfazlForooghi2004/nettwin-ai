@@ -63,3 +63,23 @@ assert default["routes"][0]["dev"] == "dummy0"
 assert marked["routes"][0]["dev"] == "dummy1"
 print("Kernel fwmark routing test passed")
 PY
+
+# Compare the offline RPDB model against live kernel decisions.
+sudo ip netns exec "$ns" "$python" -m nettwin.main snapshot -o "$work/pbr.json"
+sudo "$python" -m nettwin.main route-offline "$work/pbr.json" --dst 198.51.100.2 --src 192.0.2.1 > "$work/offline-default.json"
+sudo "$python" -m nettwin.main route-offline "$work/pbr.json" --dst 198.51.100.2 --src 192.0.2.1 --mark 0x42 > "$work/offline-marked.json"
+sudo ip netns exec "$ns" "$python" -m nettwin.main route --dst 198.51.100.2 --src 192.0.2.1 > "$work/live-source-default.json"
+sudo ip netns exec "$ns" "$python" -m nettwin.main route --dst 198.51.100.2 --src 192.0.2.1 --mark 0x42 > "$work/live-source-marked.json"
+"$python" - "$work" <<'PY'
+import json
+import sys
+from pathlib import Path
+
+directory = Path(sys.argv[1])
+for kind in ("default", "marked"):
+    offline = json.loads((directory / f"offline-{kind}.json").read_text())
+    live = json.loads((directory / f"live-source-{kind}.json").read_text())
+    assert offline["status"] == "modeled_route", offline
+    assert offline["route"]["dev"] == live["routes"][0]["dev"], (offline, live)
+print("Offline RPDB matches live kernel for both tested marks")
+PY
