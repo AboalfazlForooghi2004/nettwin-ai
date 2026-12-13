@@ -11,6 +11,7 @@ from pathlib import Path
 from nettwin import __version__
 from nettwin.linux_routing import route_lookup
 from nettwin.linux_snapshot import collect_snapshot
+from nettwin.nft_filter import evaluate_filter
 from nettwin.offline_routing import offline_route
 from nettwin.snapshot_diff import compare_snapshots
 
@@ -33,6 +34,14 @@ def main(argv: list[str] | None = None) -> int:
     offline.add_argument("--dst", required=True)
     offline.add_argument("--src", required=True)
     offline.add_argument("--mark", type=lambda value: int(value, 0), default=0)
+    firewall = commands.add_parser("filter-offline", help="Model one nftables filter hook")
+    firewall.add_argument("snapshot", type=Path)
+    firewall.add_argument("--src", required=True)
+    firewall.add_argument("--dst", required=True)
+    firewall.add_argument("--protocol", choices=["tcp", "udp"], default="tcp")
+    firewall.add_argument("--dport", type=int, required=True)
+    firewall.add_argument("--sport", type=int)
+    firewall.add_argument("--hook", choices=["input", "output", "forward"], default="input")
     args = parser.parse_args(argv)
     if args.command is None:
         print(f"NetTwin AI v{__version__} — startup OK")
@@ -53,6 +62,18 @@ def main(argv: list[str] | None = None) -> int:
             report = offline_route(data, args.dst, source=args.src, mark=args.mark)
         except (OSError, ValueError) as exc:
             print(f"Invalid offline query: {exc}", file=sys.stderr)
+            return 1
+        print(json.dumps(report, indent=2))
+        return 2 if report["status"] == "unknown" else 0
+    if args.command == "filter-offline":
+        try:
+            data = json.loads(args.snapshot.read_text(encoding="utf-8"))
+            report = evaluate_filter(
+                data, source=args.src, destination=args.dst, protocol=args.protocol,
+                dport=args.dport, sport=args.sport, hook=args.hook,
+            )
+        except (OSError, ValueError) as exc:
+            print(f"Invalid filter query: {exc}", file=sys.stderr)
             return 1
         print(json.dumps(report, indent=2))
         return 2 if report["status"] == "unknown" else 0
