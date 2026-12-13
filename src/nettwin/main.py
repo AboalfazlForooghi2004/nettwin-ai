@@ -25,6 +25,8 @@ def main(argv: list[str] | None = None) -> int:
     diff = commands.add_parser("diff", help="Compare two Linux snapshots")
     diff.add_argument("before", type=Path)
     diff.add_argument("after", type=Path)
+    diff.add_argument("--configuration", action="store_true", help="Ignore supported runtime counters")
+    diff.add_argument("--fail-on-change", action="store_true", help="Exit 3 on complete changed comparison")
     route = commands.add_parser("route", help="Query the live Linux kernel routing decision")
     route.add_argument("--dst", required=True)
     route.add_argument("--src")
@@ -52,12 +54,14 @@ def main(argv: list[str] | None = None) -> int:
         try:
             before = json.loads(args.before.read_text(encoding="utf-8"))
             after = json.loads(args.after.read_text(encoding="utf-8"))
-            report = compare_snapshots(before, after)
+            report = compare_snapshots(before, after, configuration=args.configuration)
         except (OSError, ValueError) as exc:
             print(f"Could not compare snapshots: {exc}", file=sys.stderr)
             return 1
         print(json.dumps(report, indent=2))
-        return 0 if report["complete"] else 2
+        if not report["complete"]:
+            return 2
+        return 3 if args.fail_on_change and report["changed"] else 0
     if args.command == "route-offline":
         try:
             data = json.loads(args.snapshot.read_text(encoding="utf-8"))
