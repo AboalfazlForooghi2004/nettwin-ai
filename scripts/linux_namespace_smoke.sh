@@ -156,3 +156,22 @@ assert report["filtering"]["status"] == "modeled_drop"
 assert any(f["code"] == "FILTER_BLOCKER" for f in report["findings"])
 print("Combined diagnostic candidate validated with collected evidence")
 PY
+
+# Validate conntrack expressions and NAT inventory using real kernel JSON.
+sudo ip netns exec "$ns" nft add rule inet nettwin_test later ct state established drop
+sudo ip netns exec "$ns" nft add table ip nettwin_nat
+sudo ip netns exec "$ns" nft 'add chain ip nettwin_nat pre { type nat hook prerouting priority -100; policy accept; }'
+sudo ip netns exec "$ns" nft add rule ip nettwin_nat pre tcp dport 9999 dnat to 192.0.2.10:9998
+sudo ip netns exec "$ns" "$python" -m nettwin.main snapshot -o "$work/state-nat.json"
+sudo "$python" -m nettwin.main filter-offline "$work/state-nat.json" --src 192.0.2.2 --dst 192.0.2.1 --iifname dummy0 --dport 80 --ct-state established > "$work/ct.json"
+sudo "$python" -m nettwin.main nat-inventory "$work/state-nat.json" > "$work/nat.json"
+"$python" - "$work" <<'PY'
+import json
+import sys
+from pathlib import Path
+directory = Path(sys.argv[1])
+ct = json.loads((directory / "ct.json").read_text())
+nat = json.loads((directory / "nat.json").read_text())
+assert ct["status"] == "modeled_drop", ct
+assert any(s["kind"] == "dnat" for s in nat["statements"]), nat
+PY

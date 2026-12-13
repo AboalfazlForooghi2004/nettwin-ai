@@ -32,3 +32,8 @@ htmlcov/
 
 # Local git credentials (never commit)
 .git-credentials
+
+# Local network evidence — never commit customer snapshots or credentials
+collected/
+snapshots/
+.env.*

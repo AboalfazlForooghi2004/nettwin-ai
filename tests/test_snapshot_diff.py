@@ -124,3 +124,11 @@ def test_cli_drift_exit_codes(tmp_path, capsys):
     assert main(args) == 2
     b.write_text(json.dumps(before))
     assert main(args) == 0
+
+
+def test_nonrecord_evidence_is_unknown():
+    before, after = snapshot(), snapshot()
+    after["sections"]["routes_v4"]["data"] = ["not a route"]
+    result = compare_snapshots(before, after, configuration=True)
+    assert not result["complete"]
+    assert result["sections"]["routes_v4"]["status"] == "unknown"

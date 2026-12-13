@@ -4,6 +4,8 @@ from __future__ import annotations
 from ipaddress import IPv4Address, IPv4Network
 from typing import Any
 
+CT_STATES = frozenset({"new", "established", "related", "invalid", "untracked"})
+
 
 def _member(value: Any, operand: Any, kind: str) -> bool:
     """Match a supported scalar, prefix, interval, or anonymous set."""
@@ -32,6 +34,8 @@ def _member(value: Any, operand: Any, kind: str) -> bool:
             raise ValueError("unsupported port operand")
     elif not isinstance(operand, str) or any(c in operand for c in ("*", "?", "[", "]", "\\")):
         raise ValueError("unsupported string operand")
+    if kind == "ct_state" and operand not in CT_STATES:
+        raise ValueError("unsupported connection state")
     return value == operand
 
 
@@ -54,6 +58,8 @@ def _match(expr: dict, packet: dict, sets: dict, ident: tuple) -> bool:
             value, kind = packet[field], "inet_service"
         else:
             raise ValueError("unsupported payload field")
+    elif left == {"ct": {"key": "state"}}:
+        value, kind = packet["ct_state"], "ct_state"
     elif "meta" in left and isinstance(left["meta"], dict) and set(left["meta"]) == {"key"}:
         key = left["meta"]["key"]
         if key == "l4proto":
@@ -85,20 +91,27 @@ def evaluate_filter(
     snapshot: dict, *, source: str, destination: str, protocol: str,
     dport: int, sport: int | None = None, hook: str = "input",
     iifname: str | None = None, oifname: str | None = None,
+    ct_state: str | None = None,
 ) -> dict[str, Any]:
     """Evaluate supported chains at one hook; never infer reachability."""
     src, dst = IPv4Address(source), IPv4Address(destination)
     if protocol not in {"tcp", "udp"} or hook not in {"input", "output", "forward"}:
         raise ValueError("unsupported protocol or hook")
-    if not 0 <= dport <= 65535 or (sport is not None and not 0 <= sport <= 65535):
+    if type(dport) is not int or not 0 <= dport <= 65535 or (
+        sport is not None and (type(sport) is not int or not 0 <= sport <= 65535)
+    ):
         raise ValueError("invalid port")
+    if ct_state is not None and ct_state not in CT_STATES:
+        raise ValueError("invalid connection state")
     packet = {"saddr": str(src), "daddr": str(dst), "protocol": protocol,
-              "sport": sport, "dport": dport, "iifname": iifname, "oifname": oifname}
+              "sport": sport, "dport": dport, "iifname": iifname, "oifname": oifname,
+              "ct_state": ct_state}
     result: dict[str, Any] = {
         "status": "unknown", "hook": hook, "packet": packet, "trace": [],
         "limitations": [
             "One IPv4/inet filter hook; not a full packet traversal.",
-            "No NAT, conntrack, dynamic sets, wildcard interfaces or other firewall engines.",
+            "No NAT simulation, conntrack table lookup, dynamic sets, wildcard interfaces or other firewall engines.",
+            "Connection state, when provided, is an explicit assumption.",
             "Packet fields are supplied by the caller, not inferred.",
         ],
     }

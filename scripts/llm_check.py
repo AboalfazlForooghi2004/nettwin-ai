@@ -23,7 +23,34 @@ import urllib.request
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
-ENV_KEYS = ("LLM_BASE_URL", "LLM_API_KEY", "LLM_MODELS", "LLM_DEFAULT_MODEL")
+ENV_KEYS = (
+    "LLM_PROVIDER", "LLM_BASE_URL", "LLM_API_KEY", "LLM_MODELS", "LLM_DEFAULT_MODEL",
+    "CLOUDFLARE_ACCOUNT_ID", "CLOUDFLARE_API_TOKEN",
+)
+CLOUDFLARE_MODEL = "@cf/openai/gpt-oss-120b"
+
+
+def resolve_provider(env: dict[str, str]) -> dict[str, str]:
+    """Keep Cloudflare credentials separate from generic gateway credentials."""
+    result = dict(env)
+    provider = result.get("LLM_PROVIDER") or (
+        "openai-compatible" if result.get("LLM_BASE_URL") else "cloudflare"
+    )
+    result["LLM_PROVIDER"] = provider
+    if provider == "cloudflare":
+        account = result.get("CLOUDFLARE_ACCOUNT_ID", "")
+        if len(account) != 32 or any(c not in "0123456789abcdefABCDEF" for c in account):
+            raise ValueError("Set a valid CLOUDFLARE_ACCOUNT_ID (32 hexadecimal characters)")
+        token = result.get("CLOUDFLARE_API_TOKEN", "")
+        if not token or token == "REPLACE_WITH_YOUR_KEY":
+            raise ValueError("Set CLOUDFLARE_API_TOKEN")
+        result["LLM_BASE_URL"] = f"https://api.cloudflare.com/client/v4/accounts/{account}/ai/v1"
+        result["LLM_API_KEY"] = token
+        result["LLM_DEFAULT_MODEL"] = result.get("LLM_DEFAULT_MODEL") or CLOUDFLARE_MODEL
+        result["LLM_MODELS"] = result.get("LLM_MODELS") or result["LLM_DEFAULT_MODEL"]
+    elif provider != "openai-compatible":
+        raise ValueError("Unsupported LLM_PROVIDER")
+    return result
 
 
 def load_env(path: Path | None = None) -> dict[str, str]:
@@ -36,11 +63,19 @@ def load_env(path: Path | None = None) -> dict[str, str]:
             if not line or line.startswith("#") or "=" not in line:
                 continue
             key, value = line.split("=", 1)
-            env[key.strip()] = value.strip().strip('"').strip("'")
+            if key.strip() in ENV_KEYS:
+                env[key.strip()] = value.strip().strip('"').strip("'")
     for key in ENV_KEYS:
         if os.environ.get(key):
             env[key] = os.environ[key]
-    return env
+    return resolve_provider(env)
+
+
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    """Never forward a bearer token to a redirected endpoint."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
 
 
 def _request(
@@ -61,13 +96,12 @@ def _request(
         method="POST" if payload is not None else "GET",
     )
     try:
-        with urllib.request.urlopen(request, timeout=timeout) as response:
+        with urllib.request.build_opener(_NoRedirect()).open(request, timeout=timeout) as response:
             return json.loads(response.read().decode("utf-8"))
     except urllib.error.HTTPError as exc:
-        # Surface the gateway's error body (the reason for 401/403/400...).
-        detail = exc.read().decode("utf-8", errors="replace")[:600]
+        # Do not log provider response bodies; they can contain sensitive data.
         raise urllib.error.HTTPError(
-            exc.url, exc.code, f"{exc.reason} — {detail}", exc.headers, exc.fp
+            exc.url, exc.code, "AI provider request failed", exc.headers, None
         ) from None
 
 
@@ -163,7 +197,11 @@ def main() -> int:
     parser.add_argument("--timeout", type=float, default=240)
     args = parser.parse_args()
 
-    env = load_env()
+    try:
+        env = load_env()
+    except (OSError, ValueError) as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 1
     for required in ("LLM_BASE_URL", "LLM_API_KEY"):
         if not env.get(required):
             print(f"error: {required} not configured (.env or env var)", file=sys.stderr)
@@ -171,6 +209,10 @@ def main() -> int:
     base_url, api_key = env["LLM_BASE_URL"], env["LLM_API_KEY"]
 
     if args.list:
+        if env["LLM_PROVIDER"] == "cloudflare":
+            print("Configured Workers AI models (not live catalog):")
+            print("\n".join(m.strip() for m in env["LLM_MODELS"].split(",") if m.strip()))
+            return 0
         try:
             for model_id in list_models(base_url, api_key, timeout=args.timeout):
                 print(model_id)

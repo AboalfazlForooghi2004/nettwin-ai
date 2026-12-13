@@ -46,7 +46,7 @@ def offline_route(
 ) -> dict:
     """Model simple IPv4 lookup rules; unsupported cases remain unknown."""
     dst, src = IPv4Address(destination), IPv4Address(source)
-    if not 0 <= mark <= 0xFFFFFFFF:
+    if type(mark) is not int or not 0 <= mark <= 0xFFFFFFFF:
         raise ValueError("mark must be an unsigned 32-bit integer")
     result: dict[str, Any] = {
         "status": "unknown", "destination": str(dst), "source": str(src),

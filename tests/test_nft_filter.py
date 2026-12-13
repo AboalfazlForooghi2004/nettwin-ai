@@ -111,3 +111,19 @@ def test_interface_requires_explicit_evidence():
     assert evaluate_filter(data, iifname="eth1", **args)["status"] == "modeled_accept"
     match["right"] = "eth*"
     assert evaluate_filter(data, iifname="eth1", **args)["status"] == "unknown"
+
+
+def test_explicit_connection_state():
+    data = snapshot()
+    rule = data["sections"]["nftables"]["data"]["nftables"][1]["rule"]
+    rule["expr"] = [
+        {"match": {"left": {"ct": {"key": "state"}},
+                   "right": {"set": ["established", "related"]}, "op": "in"}},
+        {"accept": None},
+    ]
+    data["sections"]["nftables"]["data"]["nftables"][0]["chain"]["policy"] = "drop"
+    args = {"source": "192.0.2.1", "destination": "198.51.100.2",
+            "protocol": "tcp", "dport": 443}
+    assert evaluate_filter(data, **args)["status"] == "unknown"
+    assert evaluate_filter(data, ct_state="established", **args)["status"] == "modeled_accept"
+    assert evaluate_filter(data, ct_state="new", **args)["status"] == "modeled_drop"
