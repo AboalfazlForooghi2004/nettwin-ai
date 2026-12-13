@@ -9,6 +9,7 @@ import sys
 from pathlib import Path
 
 from nettwin import __version__
+from nettwin.linux_diagnosis import diagnose_linux
 from nettwin.linux_routing import route_lookup
 from nettwin.linux_snapshot import collect_snapshot
 from nettwin.nft_filter import evaluate_filter
@@ -46,6 +47,17 @@ def main(argv: list[str] | None = None) -> int:
     firewall.add_argument("--iifname")
     firewall.add_argument("--oifname")
     firewall.add_argument("--hook", choices=["input", "output", "forward"], default="input")
+    diagnosis = commands.add_parser("diagnose", help="Combine scoped offline routing and filter findings")
+    diagnosis.add_argument("snapshot", type=Path)
+    diagnosis.add_argument("--src", required=True)
+    diagnosis.add_argument("--dst", required=True)
+    diagnosis.add_argument("--protocol", choices=["tcp", "udp"], default="tcp")
+    diagnosis.add_argument("--dport", type=int, required=True)
+    diagnosis.add_argument("--sport", type=int)
+    diagnosis.add_argument("--mark", type=lambda value: int(value, 0), default=0)
+    diagnosis.add_argument("--hook", choices=["input", "output", "forward"], default="forward")
+    diagnosis.add_argument("--iifname")
+    diagnosis.add_argument("--oifname")
     args = parser.parse_args(argv)
     if args.command is None:
         print(f"NetTwin AI v{__version__} — startup OK")
@@ -84,6 +96,19 @@ def main(argv: list[str] | None = None) -> int:
             return 1
         print(json.dumps(report, indent=2))
         return 2 if report["status"] == "unknown" else 0
+    if args.command == "diagnose":
+        try:
+            data = json.loads(args.snapshot.read_text(encoding="utf-8"))
+            report = diagnose_linux(
+                data, source=args.src, destination=args.dst, protocol=args.protocol,
+                dport=args.dport, sport=args.sport, mark=args.mark, hook=args.hook,
+                iifname=args.iifname, oifname=args.oifname,
+            )
+        except (OSError, ValueError) as exc:
+            print(f"Invalid diagnosis query: {exc}", file=sys.stderr)
+            return 1
+        print(json.dumps(report, indent=2))
+        return 2 if report["status"] == "incomplete" else 0
     if platform.system() != "Linux":
         print("Linux snapshots require Linux.", file=sys.stderr)
         return 1
