@@ -6,14 +6,35 @@ NetTwin AI loads a modeled network topology, diagnoses connectivity problems
 between endpoints, explains findings with structured evidence, and evaluates
 hypothetical changes — all without touching real devices.
 
+## Linux and multi-vendor workflows
+
+The Linux CLI and the Cisco IOS / FortiOS discovery collectors coexist.
+The collectors normalize device observations into a topology; Linux snapshots
+currently use a separate evidence schema. A unified cross-vendor packet-path
+model is not yet implemented.
+
+```bash
+pip install -e ".[dev,collect,progress]"
+nettwin --help
+nettwin snapshot -o before.json
+nettwin route --dst 192.0.2.1
+python scripts/discover_recursive.py --help
+python scripts/discover_recursive.py --seed 192.0.2.1 --dry-run --no-progress
+```
+
+See [platform support and limitations](docs/multivendor-support.md). The
+documentation address above is illustrative; real device collection requires
+an authorized read-only account, an explicit inventory and operator approval.
+Do not commit snapshots or credentials.
+
 ## Principles
 
 - **The network model is the source of truth.** Deterministic code produces every
   finding; AI only explains results.
 - **VRF context is mandatory.** Overlapping IP prefixes in different VRFs are
   distinct; connectivity is never inferred from IP equality alone.
-- **Read-only MVP.** No device writes, no shell execution, no configuration
-  deployment. What-if simulations run on copies of the model.
+- **Read-only MVP.** No device writes, no arbitrary shell execution, no configuration
+  deployment. Collectors use bounded read-only command sets. What-if simulations run on copies of the model.
 - **Evidence-based diagnostics.** Every finding carries traceable evidence and
   explicit status (`reachable`, `unreachable`, `unknown`, `incomplete`).
 
@@ -80,7 +101,7 @@ pip install -e ".[dev]"
 cp env.example .env    # then edit .env and paste your LLM_API_KEY
 
 # 2. Verify everything
-pytest                     # 157 tests
+pytest                     # full test suite
 ruff check .
 
 # 3. Verify LLM gateway + all four Qwen models
@@ -97,8 +118,7 @@ NETTWIN_TOPOLOGY=fixtures/lab_hq.yaml nettwin-mcp
 ```
 
 LLM credentials/config live in `.env` (`LLM_BASE_URL`, `LLM_API_KEY`,
-`LLM_MODELS`). No device is ever contacted: lab interaction is modeled-only,
-read-only.
+`LLM_MODELS`). The deterministic fixture demo does not contact devices. Live collection is a separate, explicitly authorized workflow.
 
 ### Troubleshooting
 
