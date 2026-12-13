@@ -1,4 +1,4 @@
-"""Conservative model of a single IPv4/inet nftables filter hook."""
+"""Conservative model of a IPv4/inet nftables filter hook."""
 from __future__ import annotations
 
 from ipaddress import IPv4Address, IPv4Network
@@ -47,7 +47,7 @@ def evaluate_filter(
     snapshot: dict, *, source: str, destination: str, protocol: str,
     dport: int, sport: int | None = None, hook: str = "input",
 ) -> dict[str, Any]:
-    """Evaluate only one supported base filter chain; never infer reachability."""
+    """Evaluate supported chains at one hook; never infer reachability."""
     src, dst = IPv4Address(source), IPv4Address(destination)
     if protocol not in {"tcp", "udp"} or hook not in {"input", "output", "forward"}:
         raise ValueError("unsupported protocol or hook")
@@ -58,8 +58,8 @@ def evaluate_filter(
     result: dict[str, Any] = {
         "status": "unknown", "hook": hook, "packet": packet, "trace": [],
         "limitations": [
-            "Single IPv4/inet filter hook; not a full packet traversal.",
-            "No NAT, conntrack, sets, jumps, interface matches or other firewall engines.",
+            "One IPv4/inet filter hook; not a full packet traversal.",
+            "No NAT, conntrack, sets, interface matches or other firewall engines.",
             "Packet fields are supplied by the caller, not inferred.",
         ],
     }
@@ -74,45 +74,93 @@ def evaluate_filter(
             isinstance(record, dict) and len(record) == 1 for record in records
         ):
             raise ValueError("invalid nftables records")
-        chains = [
-            record["chain"] for record in records if "chain" in record
-            and record["chain"].get("family") in {"ip", "inet"}
-            and record["chain"].get("hook") == hook
-        ]
-        if len(chains) != 1:
-            raise ValueError("exactly one applicable base chain is required")
-        chain = chains[0]
-        if chain.get("type") != "filter" or chain.get("policy") not in {"accept", "drop"}:
-            raise ValueError("unsupported base chain")
-        identity = (chain["family"], chain["table"], chain["name"])
+        def identity(chain: dict, name_key: str = "name") -> tuple:
+            return chain["family"], chain["table"], chain[name_key]
+
+        chains = {}
+        rules: dict[tuple, list[dict]] = {}
         for record in records:
-            if "rule" not in record:
-                continue
-            rule = record["rule"]
-            if (rule["family"], rule["table"], rule["chain"]) != identity:
-                continue
-            expressions = rule["expr"]
-            if not isinstance(expressions, list) or not expressions:
-                raise ValueError("invalid rule expressions")
-            matched = True
-            for index, expression in enumerate(expressions):
-                if not isinstance(expression, dict) or len(expression) != 1:
-                    raise ValueError("unsupported rule expression")
-                key, value = next(iter(expression.items()))
-                if key == "match":
-                    if not _match(value, packet):
-                        matched = False
-                        break
-                elif key == "counter":
-                    continue
-                elif key in {"accept", "drop"} and value is None and index == len(expressions) - 1:
-                    result["trace"].append({"handle": rule.get("handle"), "verdict": key})
-                    result.update(status="modeled_" + key, rule=rule, chain=chain)
-                    return result
+            if "chain" in record:
+                chain = record["chain"]
+                ident = identity(chain)
+                if ident in chains:
+                    raise ValueError("duplicate chain identity")
+                chains[ident] = chain
+            elif "rule" in record:
+                rule = record["rule"]
+                rules.setdefault(identity(rule, "chain"), []).append(rule)
+        if set(rules) - set(chains):
+            raise ValueError("rule references missing chain")
+        bases = [
+            chain for chain in chains.values()
+            if chain.get("family") in {"ip", "inet"} and chain.get("hook") == hook
+        ]
+        if not bases:
+            raise ValueError("no applicable base chain")
+        priorities = [chain.get("prio") for chain in bases]
+        if len(bases) > 1 and (
+            any(type(p) is not int for p in priorities) or len(set(priorities)) != len(bases)
+        ):
+            raise ValueError("ambiguous base chain priorities")
+        if len(bases) > 1:
+            bases.sort(key=lambda c: c["prio"])
+        for chain in bases:
+            if chain.get("type") != "filter" or chain.get("policy") not in {"accept", "drop"}:
+                raise ValueError("unsupported base chain")
+
+        def walk(ident: tuple, stack: tuple = ()) -> tuple[str, dict | None]:
+            if ident in stack or len(stack) >= 16:
+                raise ValueError("chain cycle or depth limit")
+            for rule in rules.get(ident, []):
+                expressions = rule["expr"]
+                if not isinstance(expressions, list) or not expressions:
+                    raise ValueError("invalid rule expressions")
+                evidence = {"chain": list(ident), "handle": rule.get("handle")}
+                for index, expression in enumerate(expressions):
+                    if not isinstance(expression, dict) or len(expression) != 1:
+                        raise ValueError("unsupported rule expression")
+                    key, value = next(iter(expression.items()))
+                    if key == "match":
+                        if not _match(value, packet):
+                            result["trace"].append({**evidence, "matched": False})
+                            break
+                    elif key == "counter":
+                        continue
+                    elif index == len(expressions) - 1:
+                        if key in {"accept", "drop", "return"} and value is None:
+                            result["trace"].append({**evidence, "verdict": key})
+                            return key, rule
+                        if key in {"jump", "goto"} and isinstance(value, dict) and set(value) == {"target"}:
+                            target = (*ident[:2], value["target"])
+                            if target not in chains or "hook" in chains[target]:
+                                raise ValueError("invalid regular chain target")
+                            result["trace"].append({**evidence, "verdict": key, "target": list(target)})
+                            verdict, matched_rule = walk(target, (*stack, ident))
+                            if verdict != "return":
+                                return verdict, matched_rule
+                            if key == "goto":
+                                return "return", None
+                            break
+                        raise ValueError(f"unsupported expression: {key}")
+                    else:
+                        raise ValueError(f"unsupported expression: {key}")
                 else:
-                    raise ValueError(f"unsupported expression: {key}")
-            result["trace"].append({"handle": rule.get("handle"), "matched": matched})
-        result.update(status="modeled_" + chain["policy"], chain=chain, reason="base chain policy")
+                    result["trace"].append({**evidence, "matched": True})
+            return "return", None
+
+        for chain in bases:
+            verdict, rule = walk(identity(chain))
+            if verdict == "return":
+                verdict, rule = chain["policy"], None
+            result["trace"].append({"base_chain": list(identity(chain)), "verdict": verdict})
+            if verdict == "drop":
+                result.update(status="modeled_drop", chain=chain)
+                if rule is not None:
+                    result["rule"] = rule
+                else:
+                    result["reason"] = "base chain policy"
+                return result
+        result.update(status="modeled_accept", reason="all supported base chains accepted")
     except (ValueError, KeyError, TypeError, AttributeError) as exc:
         result["reason"] = str(exc)
     return result

@@ -4,11 +4,16 @@
 nettwin filter-offline snapshot.json --src 192.0.2.1 --dst 198.51.100.2 --dport 443 --hook input
 ```
 
-This first implementation models one IPv4/inet base filter chain at the
+This implementation models IPv4/inet base filter chains at the
 chosen hook, with ordered rules, IPv4 address/prefix matches, TCP/UDP
 port equality/inequality, counters, terminal accept/drop and chain policy.
-Multiple applicable chains, unsupported expressions and missing evidence
+Ambiguous base chain priorities, unsupported expressions and missing evidence
 return unknown. Results describe only this hook for caller-supplied packet
 fields. They do not prove packet delivery or evaluate NAT, conntrack,
 other hooks, other firewall engines or actual network state. No commands
 are executed by this offline model.
+
+Base chains run in ascending numeric priority. Accept in one base chain
+does not bypass later base chains; drop terminates evaluation. Regular
+chains support jump, goto and return with bounded traversal. Missing targets
+and cycles return unknown. Trace entries include chain identity and rule handle.
