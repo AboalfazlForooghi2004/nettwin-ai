@@ -31,3 +31,11 @@ to external model providers. Inspect output before sharing.
   AI is optional and its quality is not certified by mock tests.
 - Confirm distribution license and authorize release publication separately.
 - No tag, package publication or production change is performed by this branch.
+
+## Reproducible incident demo
+
+After installation run `python scripts/linux_beta_demo.py` from the repository.
+The synthetic baseline has no modeled blocker; adding a TCP/443 drop rule
+produces a conditional firewall finding with handle 42 and configuration drift.
+No device, cloud service or credential is needed. CI runs this scenario on both
+Python versions. The demo proves only the stated model behavior.

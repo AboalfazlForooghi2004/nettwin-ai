@@ -15,6 +15,7 @@ nettwin diagnose snapshot.json --src 192.0.2.1 --dst 198.51.100.2 --dport 443
 nettwin nat-inventory snapshot.json
 ```
 
+Run `python scripts/linux_beta_demo.py` for an offline before/after incident.
 See [Linux beta scope](docs/linux-beta.md) and [diagnostic semantics](docs/linux-diagnosis.md).
 Optional `--explain --language fa` sends only allowlisted diagnostic codes to Cloudflare.
 No AI credentials are needed for deterministic analysis.

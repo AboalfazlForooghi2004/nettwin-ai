@@ -47,3 +47,23 @@ def test_api_failure_preserves_diagnosis(monkeypatch):
         "CLOUDFLARE_ACCOUNT_ID": "a" * 32, "CLOUDFLARE_API_TOKEN": "fake",
     })["status"] == "unavailable"
     assert report == {"status": "incomplete"}
+
+
+def test_invalid_token_does_not_make_request(monkeypatch):
+    opener = MagicMock()
+    monkeypatch.setattr("nettwin.ai_explain.urllib.request.build_opener", opener)
+    result = explain({"status": "incomplete"}, env={
+        "CLOUDFLARE_ACCOUNT_ID": "a" * 32, "CLOUDFLARE_API_TOKEN": "bad\nheader",
+    })
+    assert result["status"] == "unavailable"
+    opener.assert_not_called()
+
+
+def test_oversized_response_rejected(monkeypatch):
+    opener = MagicMock()
+    opener.open.return_value.__enter__.return_value.read.return_value = b" " * 262145
+    monkeypatch.setattr("nettwin.ai_explain.urllib.request.build_opener", lambda *_: opener)
+    result = explain({"status": "incomplete"}, env={
+        "CLOUDFLARE_ACCOUNT_ID": "a" * 32, "CLOUDFLARE_API_TOKEN": "fake",
+    })
+    assert result["status"] == "unavailable"

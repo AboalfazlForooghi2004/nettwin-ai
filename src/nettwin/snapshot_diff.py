@@ -66,7 +66,8 @@ def compare_snapshots(before: dict, after: dict, *, configuration: bool = False)
         a, b = left.get("data"), right.get("data")
         if name == "nftables":
             a, b = (x.get("nftables") if isinstance(x, dict) else None for x in (a, b))
-        if not isinstance(a, list) or not isinstance(b, list):
+        if not all(isinstance(records, list) and all(isinstance(r, dict) for r in records)
+                   for records in (a, b)):
             changes[name] = {"status": "unknown", "reason": "invalid evidence shape"}
             continue
         if configuration:

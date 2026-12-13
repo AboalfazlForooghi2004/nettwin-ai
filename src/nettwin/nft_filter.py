@@ -97,7 +97,9 @@ def evaluate_filter(
     src, dst = IPv4Address(source), IPv4Address(destination)
     if protocol not in {"tcp", "udp"} or hook not in {"input", "output", "forward"}:
         raise ValueError("unsupported protocol or hook")
-    if not 0 <= dport <= 65535 or (sport is not None and not 0 <= sport <= 65535):
+    if type(dport) is not int or not 0 <= dport <= 65535 or (
+        sport is not None and (type(sport) is not int or not 0 <= sport <= 65535)
+    ):
         raise ValueError("invalid port")
     if ct_state is not None and ct_state not in CT_STATES:
         raise ValueError("invalid connection state")

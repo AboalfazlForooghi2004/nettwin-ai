@@ -55,9 +55,12 @@ def explain(report: dict[str, Any], *, language: str = "en",
     config = os.environ if env is None else env
     account = config.get("CLOUDFLARE_ACCOUNT_ID", "")
     token = config.get("CLOUDFLARE_API_TOKEN", "")
-    if len(account) != 32 or any(c not in "0123456789abcdefABCDEF" for c in account) or not token:
+    if len(account) != 32 or any(c not in "0123456789abcdefABCDEF" for c in account) or not token or any(ord(c) < 33 or ord(c) > 126 for c in token):
         return {"status": "unavailable", "reason": "Cloudflare credentials not configured"}
-    summary = minimal_summary(report)
+    try:
+        summary = minimal_summary(report)
+    except (ValueError, TypeError, KeyError, AttributeError):
+        return {"status": "unavailable", "reason": "Invalid diagnostic summary"}
     payload = {
         "model": MODEL, "max_tokens": 1024,
         "messages": [
@@ -73,7 +76,10 @@ def explain(report: dict[str, Any], *, language: str = "en",
     )
     try:
         with urllib.request.build_opener(NoRedirect()).open(request, timeout=30) as response:
-            data = json.loads(response.read(262145))
+            raw = response.read(262145)
+            if len(raw) > 262144:
+                raise ValueError("AI response exceeds limit")
+            data = json.loads(raw)
         content = data["choices"][0]["message"]["content"]
         if not isinstance(content, str) or not content.strip():
             raise ValueError("empty response")
