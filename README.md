@@ -6,13 +6,26 @@ NetTwin AI loads a modeled network topology, diagnoses connectivity problems
 between endpoints, explains findings with structured evidence, and evaluates
 hypothetical changes — all without touching real devices.
 
+## Linux Network Doctor (beta candidate)
+
+```bash
+nettwin snapshot -o snapshot.json
+nettwin diff before.json after.json --configuration --fail-on-change
+nettwin diagnose snapshot.json --src 192.0.2.1 --dst 198.51.100.2 --dport 443
+nettwin nat-inventory snapshot.json
+```
+
+See [Linux beta scope](docs/linux-beta.md) and [diagnostic semantics](docs/linux-diagnosis.md).
+Optional `--explain --language fa` sends only allowlisted diagnostic codes to Cloudflare.
+No AI credentials are needed for deterministic analysis.
+
 ## Principles
 
 - **The network model is the source of truth.** Deterministic code produces every
   finding; AI only explains results.
 - **VRF context is mandatory.** Overlapping IP prefixes in different VRFs are
   distinct; connectivity is never inferred from IP equality alone.
-- **Read-only MVP.** No device writes, no shell execution, no configuration
+- **Read-only MVP.** No device writes, no arbitrary shell execution, no configuration
   deployment. What-if simulations run on copies of the model.
 - **Evidence-based diagnostics.** Every finding carries traceable evidence and
   explicit status (`reachable`, `unreachable`, `unknown`, `incomplete`).

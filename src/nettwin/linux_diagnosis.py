@@ -56,7 +56,10 @@ def diagnose_linux(
                     "reason": "Return lookup differs from caller-supplied interface expectation.",
                 })
     nat = inventory_nat(snapshot)
-    if nat["status"] == "observed" and (nat["chains"] or nat["statements"]):
+    if nat["status"] == "unknown":
+        if "filtering" not in unknown:
+            unknown.append("nat_inventory")
+    elif nat["chains"] or nat["statements"]:
         advisories.append({
             "code": "NAT_CONTEXT_REQUIRED", "evidence": "nat_inventory",
             "reason": "Translation configuration exists; packet fields may differ at each hook.",

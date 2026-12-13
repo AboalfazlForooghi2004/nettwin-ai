@@ -28,3 +28,18 @@ jobs:
       - run: sudo apt-get update && sudo apt-get install -y iproute2 nftables
       - run: python -m pip install -e .
       - run: bash scripts/linux_namespace_smoke.sh
+  package-smoke:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip wheel --no-deps . -w dist
+      - run: python -m venv /tmp/nettwin-wheel
+      - run: /tmp/nettwin-wheel/bin/pip install dist/*.whl
+      - run: |
+          cd /tmp
+          /tmp/nettwin-wheel/bin/nettwin --version
+          /tmp/nettwin-wheel/bin/nettwin --help
+          /tmp/nettwin-wheel/bin/python -c "from nettwin.mcp_server import create_server"

@@ -47,3 +47,14 @@ when the allocation is exhausted; paid accounts may incur overage charges.
 Keep the account on Workers Free if zero charges are required. NetTwin cannot
 verify the account's billing plan, shared quota or availability from model ID.
 No paid model fallback or automatic plan upgrade is performed.
+
+## Linux diagnostic explanations
+
+`nettwin diagnose ... --explain --language fa` explicitly requests one optional
+Cloudflare explanation using environment variables (not automatic .env loading).
+Only a fixed status and allowlisted finding/check codes are transmitted. No IPs,
+interfaces, rule text, handles or error messages are sent. Output is advisory and
+untrusted; it never replaces deterministic findings or executes commands.
+The request uses GPT-OSS-120B, a 30-second timeout, and no retry/fallback.
+API errors do not change the diagnosis or its exit code. This is not a guarantee
+of anonymization: even the minimal diagnostic codes may be sensitive.

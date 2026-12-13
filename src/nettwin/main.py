@@ -9,6 +9,7 @@ import sys
 from pathlib import Path
 
 from nettwin import __version__
+from nettwin.ai_explain import explain
 from nettwin.linux_diagnosis import diagnose_linux
 from nettwin.linux_routing import route_lookup
 from nettwin.linux_snapshot import collect_snapshot
@@ -64,6 +65,8 @@ def main(argv: list[str] | None = None) -> int:
     diagnosis.add_argument("--oifname")
     diagnosis.add_argument("--ct-state", choices=sorted(CT_STATES))
     diagnosis.add_argument("--reverse-mark", type=lambda value: int(value, 0), help="Model swapped addresses with explicit return mark")
+    diagnosis.add_argument("--explain", action="store_true", help="Send allowlisted diagnostic codes to Cloudflare AI")
+    diagnosis.add_argument("--language", choices=["en", "fa"], default="en")
     diagnosis.add_argument("--expected-return-oif", help="Compare return lookup to an explicitly expected interface")
     args = parser.parse_args(argv)
     if args.command is None:
@@ -124,6 +127,8 @@ def main(argv: list[str] | None = None) -> int:
         except (OSError, ValueError) as exc:
             print(f"Invalid diagnosis query: {exc}", file=sys.stderr)
             return 1
+        if args.explain:
+            report["ai_explanation"] = explain(report, language=args.language)
         print(json.dumps(report, indent=2))
         return 2 if report["status"] == "incomplete" else 0
     if platform.system() != "Linux":
