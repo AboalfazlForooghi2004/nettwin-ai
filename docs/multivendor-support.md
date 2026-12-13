@@ -32,3 +32,10 @@ No automatic production writes, unsupported reachability claims or live
 discovery in CI. Use device-side authorization, validate host keys, and
 protect credentials and collected artifacts. Review legacy SSH compatibility
 dependencies before enabling them on production systems.
+
+## Pending security gate
+
+Host-key verification is not yet enforced across all direct and nested SSH paths.
+Do not run live collection against production or untrusted networks until the
+trust policy and regression tests are implemented. Offline fixtures and dry runs
+remain the acceptance scope for this integration step.

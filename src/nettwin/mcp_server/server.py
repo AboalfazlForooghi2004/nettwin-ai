@@ -16,6 +16,7 @@ from __future__ import annotations
 import logging
 import os
 import sys
+from importlib.resources import as_file, files
 from pathlib import Path
 
 from mcp.server.mcpserver import MCPServer
@@ -41,11 +42,13 @@ from nettwin.errors import (
     TopologyValidationError,
 )
 from nettwin.graph import NetworkGraph
+from nettwin.linux_diagnosis import diagnose_linux as analyze_linux
 from nettwin.simulation import SimulationChange, SimulationReport, WhatIfEngine
+from nettwin.snapshot_diff import compare_snapshots
 
 logger = logging.getLogger("nettwin.mcp")
 
-DEFAULT_TOPOLOGY_PATH = "fixtures/healthy.yaml"
+DEFAULT_TOPOLOGY_PATH = "fixtures/healthy.yaml"  # legacy repository-relative path
 TOPOLOGY_ENV_VAR = "NETTWIN_TOPOLOGY"
 
 # Every tool this server exposes — keep in sync with the @server.tool
@@ -61,6 +64,8 @@ READ_ONLY_TOOLS = frozenset(
         "diagnose_connectivity",
         "simulate_route_removal",
         "simulate_link_failure",
+        "diagnose_linux",
+        "compare_linux_snapshots",
     }
 )
 
@@ -145,6 +150,17 @@ class ToolResponse(BaseModel):
     recommendations: list[str] | None = None
     finding_codes: list[str] | None = None
     limitations: list[str] | None = None
+
+
+class LinuxEvidenceResponse(BaseModel):
+    """Separate status vocabulary for scoped offline Linux evidence."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    ok: bool
+    summary: str
+    report: dict | None = None
+    error: ErrorDetail | None = None
 
 
 class SimulationResponse(ToolResponse):
@@ -465,6 +481,54 @@ def create_server(topology: Topology) -> MCPServer:
             return _error_response(exc, simulation=True)
         return _simulation_response(report)
 
+    @server.tool(
+        description=(
+            "Analyze a supplied Linux snapshot offline for conditional route and nftables "
+            "blockers. Optional explicit reverse mark models a swapped-address lookup. "
+            "No live collection, file access, configuration changes or delivery proof."
+        )
+    )
+    def diagnose_linux(
+        snapshot: dict, source: str, destination: str, protocol: str,
+        dport: int, sport: int | None = None, mark: int = 0,
+        hook: str = "forward", iifname: str | None = None, oifname: str | None = None,
+        reverse_mark: int | None = None, expected_return_oif: str | None = None,
+        ct_state: str | None = None,
+    ) -> LinuxEvidenceResponse:
+        try:
+            report = analyze_linux(
+                snapshot, source=source, destination=destination, protocol=protocol,
+                dport=dport, sport=sport, mark=mark, hook=hook,
+                iifname=iifname, oifname=oifname, reverse_mark=reverse_mark,
+                expected_return_oif=expected_return_oif, ct_state=ct_state,
+            )
+        except (ValueError, TypeError):
+            return LinuxEvidenceResponse(
+                ok=False, summary="Invalid Linux diagnostic input",
+                error=ErrorDetail(code="invalid_input", message="Check snapshot and packet fields."),
+            )
+        return LinuxEvidenceResponse(ok=True, summary=report["status"], report=report)
+
+    @server.tool(
+        description=(
+            "Compare two supplied Linux snapshots offline. Configuration mode ignores "
+            "supported runtime counters only; it does not prove policy equivalence."
+        )
+    )
+    def compare_linux_snapshots(
+        before: dict, after: dict, configuration: bool = False,
+    ) -> LinuxEvidenceResponse:
+        try:
+            report = compare_snapshots(before, after, configuration=configuration)
+        except (ValueError, TypeError):
+            return LinuxEvidenceResponse(
+                ok=False, summary="Invalid Linux snapshot input",
+                error=ErrorDetail(code="invalid_input", message="Check snapshot schemas."),
+            )
+        return LinuxEvidenceResponse(
+            ok=True, summary="Scoped snapshot comparison", report=report,
+        )
+
     return server
 
 
@@ -501,8 +565,8 @@ def _simulation_response(report: SimulationReport) -> SimulationResponse:
 def main() -> int:
     """Run the NetTwin AI MCP server over stdio.
 
-    The topology path comes from ``NETTWIN_TOPOLOGY`` (default:
-    ``fixtures/healthy.yaml``).
+    The topology path comes from ``NETTWIN_TOPOLOGY``; otherwise a packaged
+    synthetic fixture is used, independent of the current directory.
 
     Returns:
         Process exit code.
@@ -510,13 +574,18 @@ def main() -> int:
     logging.basicConfig(
         level=logging.INFO, format="%(levelname)s %(name)s: %(message)s"
     )
-    topology_path = Path(os.environ.get(TOPOLOGY_ENV_VAR, DEFAULT_TOPOLOGY_PATH))
+    configured = os.environ.get(TOPOLOGY_ENV_VAR)
     try:
-        topology = load_topology(topology_path)
-    except TopologyValidationError as exc:
+        if configured:
+            topology = load_topology(Path(configured))
+        else:
+            resource = files("nettwin").joinpath("fixtures", "healthy.yaml")
+            with as_file(resource) as topology_path:
+                topology = load_topology(topology_path)
+    except (TopologyValidationError, OSError) as exc:
         print(f"NetTwin MCP: failed to load topology: {exc}", file=sys.stderr)
         return 1
-    logger.info("loaded topology from %s", topology_path)
+    logger.info("loaded %s topology", "configured" if configured else "synthetic bundled")
     server = create_server(topology)
     server.run(transport="stdio")
     return 0

@@ -4,9 +4,11 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "nettwin-ai"
-version = "0.1.0"
+version = "0.2.0b2"
 description = "Evidence-driven network intelligence and troubleshooting platform"
 readme = "README.md"
+license = {file = "LICENSE"}
+classifiers = ["License :: OSI Approved :: Apache Software License"]
 requires-python = ">=3.12"
 dependencies = [
     "pydantic>=2.6",
@@ -21,23 +23,14 @@ dev = [
     "pytest-cov>=5.0",
     "ruff>=0.4",
 ]
-# Phase-2 read-only collector (opt-in; core install stays unchanged).
-# Rationale: Python has no stdlib SSH client; netmiko is the de-facto
-# standard for Cisco IOS (supports cisco_ios / IOS 15.2) and handles
-# prompt detection + paging. Install with: pip install -e ".[collect]"
-#
-# The [par4] extra pins paramiko<5: IOS 15.2 on Cisco IOL only offers the
-# legacy SHA-1 KEX algorithms that paramiko 5.x no longer negotiates. Netmiko
-# is capped below 5 for the same verified combination (4.8.0 + paramiko 4.0.0).
+
+# Opt-in collector dependencies; legacy device compatibility requires review.
 collect = [
     "netmiko[par4]>=4.8,<5",
 ]
-# Phase 2.4: the live progress view. Optional — the CLI degrades to a plain
-# line writer when rich is absent, and CI never needs it.
 progress = [
     "rich>=13.0",
 ]
-# Everything an operator needs for a real recursive run.
 cli = [
     "nettwin-ai[collect,progress]",
 ]
@@ -48,6 +41,9 @@ nettwin-mcp = "nettwin.mcp_server.server:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
+
+[tool.setuptools.package-data]
+nettwin = ["fixtures/*.yaml"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

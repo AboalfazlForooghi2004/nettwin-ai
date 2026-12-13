@@ -27,11 +27,15 @@ htmlcov/
 .vscode/
 .DS_Store
 
-# Collector output (local evidence only — never commit)
-collected/
-
 # Offline transfer bundles (never commit)
 *.bundle
 
 # Local git credentials (never commit)
 .git-credentials
+
+# Local network evidence — never commit customer snapshots or credentials
+collected/
+snapshots/
+.env.*
+
+# Local discovery artifacts

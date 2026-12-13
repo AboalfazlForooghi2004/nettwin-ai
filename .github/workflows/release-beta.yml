@@ -1,0 +1,72 @@
+name: Linux beta prerelease
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/release-beta.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: linux-beta-release-v0.2.0-beta.2
+  cancel-in-progress: false
+jobs:
+  validate:
+    if: github.ref == 'refs/heads/main'
+    uses: ./.github/workflows/ci.yml
+  build:
+    needs: validate
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip wheel --no-deps . -w dist
+      - run: |
+          test -f dist/nettwin_ai-0.2.0b2-py3-none-any.whl
+          (cd dist && sha256sum nettwin_ai-0.2.0b2-py3-none-any.whl > SHA256SUMS)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux-beta-wheel
+          path: dist/
+          if-no-files-found: error
+  publish:
+    needs: build
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: linux-beta-wheel
+          path: dist
+      - name: Publish beta assets without overwriting existing release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          tag=v0.2.0-beta.2
+          (cd dist && sha256sum -c SHA256SUMS)
+          if gh release view "$tag" >/dev/null 2>&1; then
+            echo "Release already exists; no assets or tags will be overwritten."
+            exit 0
+          fi
+          if git ls-remote --exit-code origin "refs/tags/$tag" >/dev/null 2>&1; then
+            echo "Tag already exists without a release; inspect manually."
+            exit 1
+          else
+            status=$?
+            test "$status" -eq 2
+          fi
+          gh release create "$tag" dist/*.whl dist/SHA256SUMS \
+            --target "$GITHUB_SHA" --prerelease --latest=false \
+            --title "NetTwin AI v0.2.0-beta.2 — Linux Network Doctor" \
+            --notes-file docs/release-notes-v0.2.0-beta.2.md

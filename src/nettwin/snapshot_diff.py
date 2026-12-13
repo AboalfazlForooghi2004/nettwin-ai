@@ -22,7 +22,33 @@ def _shared_order(records: list[str], common: Counter[str]) -> list[str]:
     return result
 
 
-def compare_snapshots(before: dict, after: dict) -> dict:
+def _configuration_record(section: str, record: Any) -> Any:
+    """Ignore only documented observational counters, not policy semantics."""
+    if not isinstance(record, dict):
+        return record
+    if section == "links":
+        return {key: value for key, value in record.items() if key not in {"stats", "stats64"}}
+    if section != "nftables":
+        return record
+    rule = record.get("rule")
+    if set(record) == {"rule"} and isinstance(rule, dict) and isinstance(rule.get("expr"), list):
+        expressions = []
+        for expr in rule["expr"]:
+            # An anonymous counter statement is preserved; only its sampled
+            # packet/byte totals are omitted. Quotas, limits and named
+            # references are intentionally not normalized.
+            if isinstance(expr, dict) and set(expr) == {"counter"}:
+                counter = expr["counter"]
+                if isinstance(counter, dict) and set(counter) == {"packets", "bytes"} and all(
+                    type(value) is int and value >= 0 for value in counter.values()
+                ):
+                    expr = {"counter": {"packets": 0, "bytes": 0}}
+            expressions.append(expr)
+        return {"rule": {**rule, "expr": expressions}}
+    return record
+
+
+def compare_snapshots(before: dict, after: dict, *, configuration: bool = False) -> dict:
     """Compare observed records, preserving policy ordering and uncertainty."""
     for snapshot in (before, after):
         if not isinstance(snapshot, dict) or snapshot.get("schema_version") != SCHEMA_VERSION:
@@ -40,9 +66,13 @@ def compare_snapshots(before: dict, after: dict) -> dict:
         a, b = left.get("data"), right.get("data")
         if name == "nftables":
             a, b = (x.get("nftables") if isinstance(x, dict) else None for x in (a, b))
-        if not isinstance(a, list) or not isinstance(b, list):
+        if not all(isinstance(records, list) and all(isinstance(r, dict) for r in records)
+                   for records in (a, b)):
             changes[name] = {"status": "unknown", "reason": "invalid evidence shape"}
             continue
+        if configuration:
+            a = [_configuration_record(name, record) for record in a]
+            b = [_configuration_record(name, record) for record in b]
         aa, bb = [_canonical(x) for x in a], [_canonical(x) for x in b]
         ac, bc = Counter(aa), Counter(bb)
         added = [json.loads(x) for x in sorted((bc - ac).elements())]
@@ -58,14 +88,15 @@ def compare_snapshots(before: dict, after: dict) -> dict:
     statuses = {s["status"] for s in changes.values()}
     return {
         "schema_version": SCHEMA_VERSION,
-        "comparison": "observed-records",
+        "comparison": "configuration-records" if configuration else "observed-records",
         "scope_identity_verified": False,
         "complete": "unknown" not in statuses,
         "changed": "changed" in statuses,
         "sections": changes,
         "limitations": [
             "Snapshots are non-atomic and may be from different hosts or namespaces.",
-            "Raw record changes may include counters, lifetimes and other runtime state.",
+            "Only link statistics and anonymous nftables counter totals are normalized in configuration mode.",
+            "Other runtime fields, handles, and ordering can still cause differences.",
             "Record differences do not establish semantic policy or reachability changes.",
             "Order comparison tracks shared record values, not unique rule identities.",
         ],
