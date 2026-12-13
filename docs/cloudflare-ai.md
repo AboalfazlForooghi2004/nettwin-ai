@@ -1,0 +1,28 @@
+# Optional Cloudflare Workers AI
+
+NetTwin's deterministic network engine does not require an external model.
+Cloudflare Workers AI is the default provider for the optional fixture demo and
+LLM helper. The Linux diagnostic explanation integration is a separate milestone.
+
+1. In Cloudflare, obtain your account ID and an account-scoped API token for
+   Workers AI inference (Workers AI Read and Edit per the REST getting-started
+   guide). Do not use a global API key.
+2. Copy `env.example` to `.env`, set the account ID and token locally.
+3. Run `python scripts/llm_check.py` to verify the configured model.
+4. Run `python scripts/lab_demo.py --no-llm` for entirely offline analysis.
+   The normal fixture demo may send synthetic diagnostic reports to Cloudflare.
+
+The endpoint is fixed to HTTPS on api.cloudflare.com in Cloudflare mode:
+`/client/v4/accounts/<account_id>/ai/v1/chat/completions`.
+The default model is `@cf/meta/llama-3.1-8b-instruct`; change the model via
+LLM_MODELS and LLM_DEFAULT_MODEL. The list command shows configured IDs, not
+a live Workers AI catalog. No network snapshot is uploaded automatically.
+Do not transmit real IPs, configurations, credentials or customer evidence
+without explicit authorization and an approved data-handling policy.
+Quota or API failures must never change deterministic findings.
+Other OpenAI-compatible providers remain opt-in with LLM_PROVIDER=openai-compatible.
+
+Official documentation:
+- https://developers.cloudflare.com/workers-ai/get-started/rest-api/
+- https://developers.cloudflare.com/workers-ai/configuration/open-ai-compatibility/
+- https://developers.cloudflare.com/workers-ai/platform/pricing/

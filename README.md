@@ -76,16 +76,16 @@ explicitly allowed from all three tenant VRFs.
 python3 -m venv .venv && source .venv/bin/activate
 pip install -e ".[dev]"
 
-# 1b. LLM config (the key is never committed):
-cp env.example .env    # then edit .env and paste your LLM_API_KEY
+# 1b. Optional Cloudflare Workers AI configuration:
+cp env.example .env    # set account ID and API token locally
 
 # 2. Verify everything
-pytest                     # 157 tests
+pytest                     # full test suite
 ruff check .
 
-# 3. Verify LLM gateway + all four Qwen models
-python scripts/llm_check.py --list      # model ids
-python scripts/llm_check.py            # ping all 4 models
+# 3. Verify the configured Workers AI model
+python scripts/llm_check.py --list      # configured model ids
+python scripts/llm_check.py            # ping configured models
 
 # 4. Full lab demo: deterministic matrix + what-if + LLM evaluation loop
 python scripts/lab_demo.py
@@ -96,9 +96,10 @@ python scripts/lab_demo.py
 NETTWIN_TOPOLOGY=fixtures/lab_hq.yaml nettwin-mcp
 ```
 
-LLM credentials/config live in `.env` (`LLM_BASE_URL`, `LLM_API_KEY`,
-`LLM_MODELS`). No device is ever contacted: lab interaction is modeled-only,
-read-only.
+Cloudflare Workers AI is the default optional LLM provider. See
+[provider setup and privacy boundaries](docs/cloudflare-ai.md). The fixture
+lab demo is modeled-only; do not send real network data to external AI
+services without organizational authorization.
 
 ### Troubleshooting
 
@@ -113,9 +114,8 @@ read-only.
   Tests also run without any install (`pythonpath = ["src"]` in
   pyproject.toml). For the MCP server in that case:
   `PYTHONPATH=src python -m nettwin.mcp_server`.
-- **LLM `HTTP 401`** — `.env` still has the placeholder key; rewrite it
-  (see `env.example`) so `LLM_API_KEY` holds the real key, then verify with
-  `python scripts/llm_check.py --list`.
+- **LLM `HTTP 401`** — check the account-scoped token in `.env` (see `env.example`), then verify with
+  `python scripts/llm_check.py`.
 
 ## Project layout
 

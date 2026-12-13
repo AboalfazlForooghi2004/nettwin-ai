@@ -165,8 +165,11 @@ def run_llm_loop(models: list[str], timeout: float) -> tuple[bool, str]:
 
     banner("4) LLM evaluation loop (ground truth = deterministic engine)")
     try:
-        gateway_models = llm_check.list_models(base_url, api_key, timeout=10)
-        print(f"  gateway reachable — {len(gateway_models)} models advertised")
+        gateway_models = (
+            models if env["LLM_PROVIDER"] == "cloudflare"
+            else llm_check.list_models(base_url, api_key, timeout=10)
+        )
+        print(f"  evaluating {len(gateway_models)} configured/advertised models")
     except urllib.error.HTTPError as exc:
         hint = " — check LLM_API_KEY in .env (cp env.example .env)" if exc.code in (
             401, 403) else ""
@@ -267,13 +270,17 @@ def main() -> int:
     llm_ok = True
     llm_note = ""
     if not args.no_llm:
-        env = llm_check.load_env()
-        if args.models:
-            models = [m.strip() for m in args.models.split(",") if m.strip()]
+        try:
+            env = llm_check.load_env()
+            if not env.get("LLM_BASE_URL") or not env.get("LLM_API_KEY"):
+                raise ValueError("LLM credentials not configured")
+        except (OSError, ValueError):
+            llm_note = "LLM provider not configured"
         else:
-            models = [m.strip() for m in env.get("LLM_MODELS", "").split(",")
-                      if m.strip()]
-        llm_ok, llm_note = run_llm_loop(models, timeout=args.timeout)
+            models = [m.strip() for m in (
+                args.models or env.get("LLM_MODELS", "")
+            ).split(",") if m.strip()]
+            llm_ok, llm_note = run_llm_loop(models, timeout=args.timeout)
 
     banner("RESULT")
     if not llm_ok:
