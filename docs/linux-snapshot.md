@@ -64,3 +64,18 @@ bash scripts/linux_namespace_smoke.sh
 The test creates a temporary network namespace, adds a dummy link and changes
 a route and nftables policy inside that namespace only. It checks the CLI
 against actual kernel-generated JSON and removes the namespace on exit.
+
+## Configuration drift (opt-in)
+
+```bash
+nettwin diff before.json after.json --configuration --fail-on-change
+```
+
+Configuration mode ignores link statistics and anonymous nftables counter totals
+while retaining the counter statement itself. Rule order, handles, quotas,
+route contents and all other fields are preserved. This reduces known runtime
+noise, not a proof of semantic equivalence. Missing evidence remains unknown.
+Exit 3 means complete observed drift when `--fail-on-change` is set; exit 2
+takes precedence for incomplete comparisons. Without this option a complete
+comparison returns 0 even if changes exist. Host/namespace identity must still
+be confirmed by the operator.
