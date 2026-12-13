@@ -6,7 +6,7 @@ NetTwin AI loads a modeled network topology, diagnoses connectivity problems
 between endpoints, explains findings with structured evidence, and evaluates
 hypothetical changes — all without touching real devices.
 
-## Linux Network Doctor (beta candidate)
+## Linux Network Doctor (v0.2.0 beta 1)
 
 ```bash
 nettwin snapshot -o snapshot.json
@@ -157,4 +157,11 @@ limitations.
 
 ## License
 
-Apache-2.0; see [LICENSE](LICENSE). Distribution remains subject to final beta review.
+Apache-2.0; see [LICENSE](LICENSE).
+
+## Releases
+
+Python package version `0.2.0b1` corresponds to Git tag `v0.2.0-beta.1`.
+Download the wheel and SHA-256 checksum from GitHub Releases after successful
+publication. No PyPI upload is configured. Live Cloudflare inference is
+optional and tracked separately from deterministic Linux beta validation.
