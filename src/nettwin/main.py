@@ -11,6 +11,7 @@ from pathlib import Path
 from nettwin import __version__
 from nettwin.linux_routing import route_lookup
 from nettwin.linux_snapshot import collect_snapshot
+from nettwin.offline_routing import offline_route
 from nettwin.snapshot_diff import compare_snapshots
 
 
@@ -27,6 +28,11 @@ def main(argv: list[str] | None = None) -> int:
     route.add_argument("--dst", required=True)
     route.add_argument("--src")
     route.add_argument("--mark", type=lambda value: int(value, 0))
+    offline = commands.add_parser("route-offline", help="Model scoped IPv4 routing from a snapshot")
+    offline.add_argument("snapshot", type=Path)
+    offline.add_argument("--dst", required=True)
+    offline.add_argument("--src", required=True)
+    offline.add_argument("--mark", type=lambda value: int(value, 0), default=0)
     args = parser.parse_args(argv)
     if args.command is None:
         print(f"NetTwin AI v{__version__} — startup OK")
@@ -41,6 +47,15 @@ def main(argv: list[str] | None = None) -> int:
             return 1
         print(json.dumps(report, indent=2))
         return 0 if report["complete"] else 2
+    if args.command == "route-offline":
+        try:
+            data = json.loads(args.snapshot.read_text(encoding="utf-8"))
+            report = offline_route(data, args.dst, source=args.src, mark=args.mark)
+        except (OSError, ValueError) as exc:
+            print(f"Invalid offline query: {exc}", file=sys.stderr)
+            return 1
+        print(json.dumps(report, indent=2))
+        return 2 if report["status"] == "unknown" else 0
     if platform.system() != "Linux":
         print("Linux snapshots require Linux.", file=sys.stderr)
         return 1
