@@ -9,6 +9,7 @@ import sys
 from pathlib import Path
 
 from nettwin import __version__
+from nettwin.linux_routing import route_lookup
 from nettwin.linux_snapshot import collect_snapshot
 from nettwin.snapshot_diff import compare_snapshots
 
@@ -22,6 +23,10 @@ def main(argv: list[str] | None = None) -> int:
     diff = commands.add_parser("diff", help="Compare two Linux snapshots")
     diff.add_argument("before", type=Path)
     diff.add_argument("after", type=Path)
+    route = commands.add_parser("route", help="Query the live Linux kernel routing decision")
+    route.add_argument("--dst", required=True)
+    route.add_argument("--src")
+    route.add_argument("--mark", type=lambda value: int(value, 0))
     args = parser.parse_args(argv)
     if args.command is None:
         print(f"NetTwin AI v{__version__} — startup OK")
@@ -39,6 +44,14 @@ def main(argv: list[str] | None = None) -> int:
     if platform.system() != "Linux":
         print("Linux snapshots require Linux.", file=sys.stderr)
         return 1
+    if args.command == "route":
+        try:
+            report = route_lookup(args.dst, source=args.src, mark=args.mark)
+        except ValueError as exc:
+            print(f"Invalid route query: {exc}", file=sys.stderr)
+            return 1
+        print(json.dumps(report, indent=2))
+        return 0 if report["status"] == "observed" else 2
     data = collect_snapshot()
     try:
         # Never overwrite existing files; restrict new files to the invoking user.
