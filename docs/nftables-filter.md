@@ -1,0 +1,14 @@
+# Offline nftables filter model
+
+```bash
+nettwin filter-offline snapshot.json --src 192.0.2.1 --dst 198.51.100.2 --dport 443 --hook input
+```
+
+This first implementation models one IPv4/inet base filter chain at the
+chosen hook, with ordered rules, IPv4 address/prefix matches, TCP/UDP
+port equality/inequality, counters, terminal accept/drop and chain policy.
+Multiple applicable chains, unsupported expressions and missing evidence
+return unknown. Results describe only this hook for caller-supplied packet
+fields. They do not prove packet delivery or evaluate NAT, conntrack,
+other hooks, other firewall engines or actual network state. No commands
+are executed by this offline model.
