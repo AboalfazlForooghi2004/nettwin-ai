@@ -1,5 +1,7 @@
 """No real network access, credentials or customer data in tests."""
+import io
 import json
+import urllib.error
 from unittest.mock import MagicMock
 
 from nettwin.ai_explain import MODEL, explain, minimal_summary
@@ -67,3 +69,42 @@ def test_oversized_response_rejected(monkeypatch):
         "CLOUDFLARE_ACCOUNT_ID": "a" * 32, "CLOUDFLARE_API_TOKEN": "fake",
     })
     assert result["status"] == "unavailable"
+
+
+def test_timeout_has_safe_reason_and_longer_deadline(monkeypatch):
+    opener = MagicMock()
+    opener.open.side_effect = TimeoutError("private transport details")
+    monkeypatch.setattr("nettwin.ai_explain.urllib.request.build_opener", lambda *_: opener)
+    result = explain({"status": "incomplete"}, env={
+        "CLOUDFLARE_ACCOUNT_ID": "a" * 32, "CLOUDFLARE_API_TOKEN": "fake",
+    })
+    assert result == {"status": "unavailable", "reason": "client_timeout"}
+    assert opener.open.call_args.kwargs["timeout"] == 120
+    assert opener.open.call_count == 1
+
+
+def test_http_error_returns_only_safe_numeric_codes(monkeypatch):
+    opener = MagicMock()
+    opener.open.side_effect = urllib.error.HTTPError(
+        "https://example.invalid/private", 429, "private message", {},
+        io.BytesIO(b'{"errors":[{"code":3036,"message":"private data"}]}'),
+    )
+    monkeypatch.setattr("nettwin.ai_explain.urllib.request.build_opener", lambda *_: opener)
+    result = explain({"status": "incomplete"}, env={
+        "CLOUDFLARE_ACCOUNT_ID": "a" * 32, "CLOUDFLARE_API_TOKEN": "fake",
+    })
+    assert result == {"status": "unavailable", "reason": "daily_free_quota_exhausted",
+                      "http_status": "429", "provider_code": "3036"}
+    assert opener.open.call_count == 1
+
+
+def test_empty_completion_distinguishes_token_limit(monkeypatch):
+    opener = MagicMock()
+    opener.open.return_value.__enter__.return_value.read.return_value = json.dumps({
+        "choices": [{"message": {"content": ""}, "finish_reason": "length"}],
+    }).encode()
+    monkeypatch.setattr("nettwin.ai_explain.urllib.request.build_opener", lambda *_: opener)
+    result = explain({"status": "incomplete"}, env={
+        "CLOUDFLARE_ACCOUNT_ID": "a" * 32, "CLOUDFLARE_API_TOKEN": "fake",
+    })
+    assert result["reason"] == "output_token_limit"

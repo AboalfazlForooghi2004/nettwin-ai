@@ -55,7 +55,7 @@ Cloudflare explanation using environment variables (not automatic .env loading).
 Only a fixed status and allowlisted finding/check codes are transmitted. No IPs,
 interfaces, rule text, handles or error messages are sent. Output is advisory and
 untrusted; it never replaces deterministic findings or executes commands.
-The request uses GPT-OSS-120B, a 30-second timeout, and no retry/fallback.
+The request uses GPT-OSS-120B, a 120-second socket timeout, and no retry/fallback.
 API errors do not change the diagnosis or its exit code. This is not a guarantee
 of anonymization: even the minimal diagnostic codes may be sensitive.
 
@@ -64,6 +64,12 @@ of anonymization: even the minimal diagnostic codes may be sensitive.
 Configure repository Actions secrets `CLOUDFLARE_ACCOUNT_ID` and
 `CLOUDFLARE_API_TOKEN` in GitHub Settings. Confirm the account is on Workers
 Free, then run **Cloudflare live smoke** on `main` with the confirmation
-input enabled. One bounded synthetic request is made. Only pass/fail is logged;
+input enabled. One bounded synthetic request is made. Pass/fail, elapsed time, safe error categories and numeric HTTP/provider codes are logged;
 no credentials, real snapshots or model text are printed. No retries.
 Success establishes inference availability, not model accuracy.
+
+If the smoke fails, distinguish `client_timeout`, `provider_timeout`,
+`authentication`, `permission_or_plan`, `daily_free_quota_exhausted`,
+`provider_capacity`, `output_token_limit`, and other transport/response errors.
+No automatic retry, model fallback or plan upgrade is performed. See
+https://developers.cloudflare.com/workers-ai/platform/errors/ for provider codes.
