@@ -1,29 +1,44 @@
-"""NetTwin AI application entry point.
-
-The MVP entry point only verifies that the application package is importable
-and reports its version. Diagnostic and MCP functionality is added in later
-tasks.
-"""
-
+"""NetTwin AI command-line entry point."""
 from __future__ import annotations
 
-import logging
+import argparse
+import json
+import os
+import platform
+import sys
+from pathlib import Path
 
 from nettwin import __version__
+from nettwin.linux_snapshot import collect_snapshot
 
-logger = logging.getLogger("nettwin")
 
-
-def main() -> int:
-    """Run the NetTwin AI application entry point.
-
-    Returns:
-        Process exit code (0 on success).
-    """
-    logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
-    logger.info("NetTwin AI v%s starting", __version__)
-    logger.info("Startup OK — package imports and entry point are healthy")
-    print(f"NetTwin AI v{__version__} — startup OK")
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(prog="nettwin")
+    parser.add_argument("--version", action="version", version=__version__)
+    commands = parser.add_subparsers(dest="command")
+    snapshot = commands.add_parser("snapshot", help="Collect read-only Linux network state")
+    snapshot.add_argument("-o", "--output", type=Path, required=True)
+    args = parser.parse_args(argv)
+    if args.command is None:
+        print(f"NetTwin AI v{__version__} — startup OK")
+        return 0
+    if platform.system() != "Linux":
+        print("Linux snapshots require Linux.", file=sys.stderr)
+        return 1
+    data = collect_snapshot()
+    try:
+        # Never overwrite existing files; restrict new files to the invoking user.
+        fd = os.open(args.output, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        with os.fdopen(fd, "w", encoding="utf-8") as handle:
+            json.dump(data, handle, indent=2)
+            handle.write("\n")
+    except OSError as exc:
+        print(f"Could not write snapshot: {exc}", file=sys.stderr)
+        return 1
+    if not data["complete"]:
+        print("Snapshot saved with incomplete evidence; inspect section statuses.", file=sys.stderr)
+        return 2
+    print("Snapshot saved.")
     return 0
 
 
