@@ -83,3 +83,19 @@ for kind in ("default", "marked"):
     assert offline["route"]["dev"] == live["routes"][0]["dev"], (offline, live)
 print("Offline RPDB matches live kernel for both tested marks")
 PY
+
+# Evaluate the actual nftables JSON previously collected in the namespace.
+sudo "$python" -m nettwin.main filter-offline "$work/after.json" --src 192.0.2.2 --dst 192.0.2.1 --dport 443 > "$work/filter-drop.json"
+sudo "$python" -m nettwin.main filter-offline "$work/after.json" --src 192.0.2.2 --dst 192.0.2.1 --dport 80 > "$work/filter-accept.json"
+"$python" - "$work" <<'PY'
+import json
+import sys
+from pathlib import Path
+
+directory = Path(sys.argv[1])
+drop = json.loads((directory / "filter-drop.json").read_text())
+accept = json.loads((directory / "filter-accept.json").read_text())
+assert drop["status"] == "modeled_drop", drop
+assert accept["status"] == "modeled_accept", accept
+print("Offline filter model accepted actual kernel-generated nftables JSON")
+PY
