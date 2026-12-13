@@ -28,22 +28,17 @@ jobs:
       - name: Ensure both Linux and device suites are collected
         run: |
           python - <<'PY'
-          import re, subprocess, sys
-          out = subprocess.run([sys.executable, '-m', 'pytest', '--collect-only', '-q'], capture_output=True, text=True, check=True).stdout
-          total = sum(int(m.group(1)) for m in re.finditer(r':\s*(\d+)\s*
-  namespace-smoke:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.12'
-      - run: sudo apt-get update && sudo apt-get install -y iproute2 nftables
-      - run: python -m pip install -e .
-      - run: bash scripts/linux_namespace_smoke.sh
-, out, re.M))
-          print(f'collected: {total}')
-          assert total > 300, f'only {total} tests collected'
+          import re
+          import subprocess
+          import sys
+
+          out = subprocess.run(
+              [sys.executable, "-m", "pytest", "--collect-only", "-q"],
+              capture_output=True, text=True, check=True,
+          ).stdout
+          total = sum(int(m.group(1)) for m in re.finditer(r":\s*(\d+)\s*$", out, re.M))
+          print(f"collected: {total}")
+          assert total > 300, f"only {total} tests collected"
           PY
   namespace-smoke:
     runs-on: ubuntu-latest
