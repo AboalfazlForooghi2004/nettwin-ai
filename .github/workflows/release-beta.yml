@@ -8,7 +8,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: linux-beta-release-v0.2.0-beta.1
+  group: linux-beta-release-v0.2.0-beta.2
   cancel-in-progress: false
 jobs:
   validate:
@@ -26,8 +26,8 @@ jobs:
           python-version: '3.12'
       - run: python -m pip wheel --no-deps . -w dist
       - run: |
-          test -f dist/nettwin_ai-0.2.0b1-py3-none-any.whl
-          (cd dist && sha256sum nettwin_ai-0.2.0b1-py3-none-any.whl > SHA256SUMS)
+          test -f dist/nettwin_ai-0.2.0b2-py3-none-any.whl
+          (cd dist && sha256sum nettwin_ai-0.2.0b2-py3-none-any.whl > SHA256SUMS)
       - uses: actions/upload-artifact@v4
         with:
           name: linux-beta-wheel
@@ -53,7 +53,7 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           set -euo pipefail
-          tag=v0.2.0-beta.1
+          tag=v0.2.0-beta.2
           (cd dist && sha256sum -c SHA256SUMS)
           if gh release view "$tag" >/dev/null 2>&1; then
             echo "Release already exists; no assets or tags will be overwritten."
@@ -68,5 +68,5 @@ jobs:
           fi
           gh release create "$tag" dist/*.whl dist/SHA256SUMS \
             --target "$GITHUB_SHA" --prerelease --latest=false \
-            --title "NetTwin AI v0.2.0-beta.1 — Linux Network Doctor" \
-            --notes-file docs/release-notes-v0.2.0-beta.1.md
+            --title "NetTwin AI v0.2.0-beta.2 — Linux Network Doctor" \
+            --notes-file docs/release-notes-v0.2.0-beta.2.md

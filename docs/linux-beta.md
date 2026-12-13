@@ -1,4 +1,4 @@
-# Linux Network Doctor — v0.2.0 beta 1
+# Linux Network Doctor — v0.2.0 beta 2
 
 Install with Python 3.12+ using `pip install .`. Linux iproute2 and nftables
 are required for live collection, with operator-authorized read privileges.
