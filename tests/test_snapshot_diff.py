@@ -48,3 +48,15 @@ def test_reorder_and_duplicate():
 def test_invalid_schema():
     with pytest.raises(ValueError):
         compare_snapshots({}, snapshot())
+
+
+def test_reorder_with_addition():
+    before = snapshot()
+    before["sections"]["rules_v4"]["data"] = [{"priority": 1}, {"priority": 2}]
+    after = deepcopy(before)
+    after["sections"]["rules_v4"]["data"] = [
+        {"priority": 2}, {"priority": 3}, {"priority": 1},
+    ]
+    report = compare_snapshots(before, after)["sections"]["rules_v4"]
+    assert report["order_changed"]
+    assert report["added"] == [{"priority": 3}]

@@ -42,3 +42,25 @@ Do not commit real snapshots to a public repository.
 - MCP integration only after the standalone engine is validated.
 
 No production writes, automatic remediation, or LLM-generated verdicts.
+
+## Record diff and isolated integration test
+
+```bash
+nettwin diff before.json after.json
+```
+
+Record comparison reports additions, removals and changed ordering of shared
+record values, including when records are added in the same comparison. A
+missing section produces an unknown result rather than an empty configuration.
+The current comparison is not a semantic equivalence check; kernel counters
+and record ordering can cause changes even when policy behavior is identical.
+
+On a disposable Linux VM or CI runner with sudo, iproute2 and nftables:
+
+```bash
+bash scripts/linux_namespace_smoke.sh
+```
+
+The test creates a temporary network namespace, adds a dummy link and changes
+a route and nftables policy inside that namespace only. It checks the CLI
+against actual kernel-generated JSON and removes the namespace on exit.
