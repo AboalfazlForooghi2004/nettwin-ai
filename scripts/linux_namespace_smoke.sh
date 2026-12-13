@@ -43,3 +43,23 @@ rules = report["sections"]["nftables"]
 assert any(r.get("rule", {}).get("table") == "nettwin_test" for r in rules["added"])
 print("Namespace smoke test passed")
 PY
+
+# Verify mark-based policy routing against the actual kernel.
+sudo ip -n "$ns" link add dummy1 type dummy
+sudo ip -n "$ns" link set dummy1 up
+sudo ip -n "$ns" route add 198.51.100.0/24 dev dummy1 table 100
+sudo ip -n "$ns" rule add priority 100 fwmark 0x42 lookup 100
+sudo ip netns exec "$ns" "$python" -m nettwin.main route --dst 198.51.100.2 > "$work/route-default.json"
+sudo ip netns exec "$ns" "$python" -m nettwin.main route --dst 198.51.100.2 --mark 0x42 > "$work/route-marked.json"
+"$python" - "$work" <<'PY'
+import json
+import sys
+from pathlib import Path
+
+directory = Path(sys.argv[1])
+default = json.loads((directory / "route-default.json").read_text())
+marked = json.loads((directory / "route-marked.json").read_text())
+assert default["routes"][0]["dev"] == "dummy0"
+assert marked["routes"][0]["dev"] == "dummy1"
+print("Kernel fwmark routing test passed")
+PY
