@@ -2,7 +2,7 @@
 
 NetTwin's deterministic network engine does not require an external model.
 Cloudflare Workers AI is the default provider for the optional fixture demo and
-LLM helper. The Linux diagnostic explanation integration is a separate milestone.
+LLM helper and optional Linux diagnostic explanation.
 
 1. In Cloudflare, obtain your account ID and an account-scoped API token for
    Workers AI inference (Workers AI Read and Edit per the REST getting-started
@@ -58,3 +58,12 @@ untrusted; it never replaces deterministic findings or executes commands.
 The request uses GPT-OSS-120B, a 30-second timeout, and no retry/fallback.
 API errors do not change the diagnosis or its exit code. This is not a guarantee
 of anonymization: even the minimal diagnostic codes may be sensitive.
+
+## Manual live acceptance
+
+Configure repository Actions secrets `CLOUDFLARE_ACCOUNT_ID` and
+`CLOUDFLARE_API_TOKEN` in GitHub Settings. Confirm the account is on Workers
+Free, then run **Cloudflare live smoke** on `main` with the confirmation
+input enabled. One bounded synthetic request is made. Only pass/fail is logged;
+no credentials, real snapshots or model text are printed. No retries.
+Success establishes inference availability, not model accuracy.

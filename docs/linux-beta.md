@@ -1,4 +1,4 @@
-# Linux Network Doctor beta candidate
+# Linux Network Doctor — v0.2.0 beta 1
 
 Install with Python 3.12+ using `pip install .`. Linux iproute2 and nftables
 are required for live collection, with operator-authorized read privileges.
@@ -27,10 +27,11 @@ to external model providers. Inspect output before sharing.
 
 - Full Python matrix, lint, isolated namespace smoke and installed-wheel smoke.
 - Review security boundaries and unsupported behavior.
-- Validate a real Cloudflare request with a rotated token and confirm Free plan;
-  AI is optional and its quality is not certified by mock tests.
-- Confirm distribution license and authorize release publication separately.
-- No tag, package publication or production change is performed by this branch.
+- Apache-2.0 distribution; GitHub prerelease only.
+- Optional live Cloudflare acceptance remains unverified until the manual smoke
+  workflow succeeds. Confirm Workers Free before running it.
+- Release automation reruns full CI before publishing the wheel and SHA-256
+  checksum. No PyPI upload or production change.
 
 ## Reproducible incident demo
 
@@ -42,9 +43,8 @@ Python versions. The demo proves only the stated model behavior.
 
 ## Distribution candidate
 
-The proposed distribution license is Apache-2.0 (see LICENSE), subject to PR
-review and confirmation that the maintainer has rights to distribute all
-contributions. No package or GitHub release is published by this PR.
+The distribution license is Apache-2.0 (see LICENSE). This beta is not
+certification of production readiness or full packet-path coverage.
 The installed wheel bundles a synthetic default topology for MCP startup;
 set NETTWIN_TOPOLOGY explicitly to use a different local topology. CI checks
 actual stdio initialization outside the repository. Keep real evidence in a

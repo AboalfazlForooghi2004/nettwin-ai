@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "nettwin-ai"
-version = "0.1.0"
+version = "0.2.0b1"
 description = "Evidence-driven network intelligence and troubleshooting platform"
 readme = "README.md"
 license = {file = "LICENSE"}
