@@ -10,6 +10,7 @@ from pathlib import Path
 
 from nettwin import __version__
 from nettwin.linux_snapshot import collect_snapshot
+from nettwin.snapshot_diff import compare_snapshots
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -18,10 +19,23 @@ def main(argv: list[str] | None = None) -> int:
     commands = parser.add_subparsers(dest="command")
     snapshot = commands.add_parser("snapshot", help="Collect read-only Linux network state")
     snapshot.add_argument("-o", "--output", type=Path, required=True)
+    diff = commands.add_parser("diff", help="Compare two Linux snapshots")
+    diff.add_argument("before", type=Path)
+    diff.add_argument("after", type=Path)
     args = parser.parse_args(argv)
     if args.command is None:
         print(f"NetTwin AI v{__version__} — startup OK")
         return 0
+    if args.command == "diff":
+        try:
+            before = json.loads(args.before.read_text(encoding="utf-8"))
+            after = json.loads(args.after.read_text(encoding="utf-8"))
+            report = compare_snapshots(before, after)
+        except (OSError, ValueError) as exc:
+            print(f"Could not compare snapshots: {exc}", file=sys.stderr)
+            return 1
+        print(json.dumps(report, indent=2))
+        return 0 if report["complete"] else 2
     if platform.system() != "Linux":
         print("Linux snapshots require Linux.", file=sys.stderr)
         return 1
