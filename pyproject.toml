@@ -7,6 +7,8 @@ name = "nettwin-ai"
 version = "0.1.0"
 description = "Evidence-driven network intelligence and troubleshooting platform"
 readme = "README.md"
+license = {file = "LICENSE"}
+classifiers = ["License :: OSI Approved :: Apache Software License"]
 requires-python = ">=3.12"
 dependencies = [
     "pydantic>=2.6",
@@ -28,6 +30,9 @@ nettwin-mcp = "nettwin.mcp_server.server:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
+
+[tool.setuptools.package-data]
+nettwin = ["fixtures/*.yaml"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

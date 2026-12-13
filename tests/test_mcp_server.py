@@ -604,3 +604,23 @@ def test_linux_tool_invalid_input(healthy_server):
     }))
     assert body["ok"] is False
     assert body["error"]["code"] == "invalid_input"
+
+
+def test_packaged_default_independent_of_cwd(tmp_path, monkeypatch):
+    from nettwin.mcp_server import server as module
+
+    monkeypatch.delenv("NETTWIN_TOPOLOGY", raising=False)
+    monkeypatch.chdir(tmp_path)
+    captured = []
+
+    class StubServer:
+        def run(self, transport):
+            assert transport == "stdio"
+
+    def stub_create(topology):
+        captured.append(topology)
+        return StubServer()
+
+    monkeypatch.setattr(module, "create_server", stub_create)
+    assert mcp_main() == 0
+    assert len(captured[0].devices) == 4

@@ -43,4 +43,4 @@ jobs:
           cd /tmp
           /tmp/nettwin-wheel/bin/nettwin --version
           /tmp/nettwin-wheel/bin/nettwin --help
-          /tmp/nettwin-wheel/bin/python -c "from nettwin.mcp_server import create_server"
+          /tmp/nettwin-wheel/bin/python "$GITHUB_WORKSPACE/scripts/wheel_mcp_smoke.py"

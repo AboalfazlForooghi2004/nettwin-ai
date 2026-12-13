@@ -39,3 +39,14 @@ The synthetic baseline has no modeled blocker; adding a TCP/443 drop rule
 produces a conditional firewall finding with handle 42 and configuration drift.
 No device, cloud service or credential is needed. CI runs this scenario on both
 Python versions. The demo proves only the stated model behavior.
+
+## Distribution candidate
+
+The proposed distribution license is Apache-2.0 (see LICENSE), subject to PR
+review and confirmation that the maintainer has rights to distribute all
+contributions. No package or GitHub release is published by this PR.
+The installed wheel bundles a synthetic default topology for MCP startup;
+set NETTWIN_TOPOLOGY explicitly to use a different local topology. CI checks
+actual stdio initialization outside the repository. Keep real evidence in a
+private directory, not in version control. The optional live AI acceptance
+check remains separate from automated offline validation.

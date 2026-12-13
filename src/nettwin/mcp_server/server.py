@@ -16,6 +16,7 @@ from __future__ import annotations
 import logging
 import os
 import sys
+from importlib.resources import as_file, files
 from pathlib import Path
 
 from mcp.server.mcpserver import MCPServer
@@ -47,7 +48,7 @@ from nettwin.snapshot_diff import compare_snapshots
 
 logger = logging.getLogger("nettwin.mcp")
 
-DEFAULT_TOPOLOGY_PATH = "fixtures/healthy.yaml"
+DEFAULT_TOPOLOGY_PATH = "fixtures/healthy.yaml"  # legacy repository-relative path
 TOPOLOGY_ENV_VAR = "NETTWIN_TOPOLOGY"
 
 # Every tool this server exposes — keep in sync with the @server.tool
@@ -564,8 +565,8 @@ def _simulation_response(report: SimulationReport) -> SimulationResponse:
 def main() -> int:
     """Run the NetTwin AI MCP server over stdio.
 
-    The topology path comes from ``NETTWIN_TOPOLOGY`` (default:
-    ``fixtures/healthy.yaml``).
+    The topology path comes from ``NETTWIN_TOPOLOGY``; otherwise a packaged
+    synthetic fixture is used, independent of the current directory.
 
     Returns:
         Process exit code.
@@ -573,13 +574,18 @@ def main() -> int:
     logging.basicConfig(
         level=logging.INFO, format="%(levelname)s %(name)s: %(message)s"
     )
-    topology_path = Path(os.environ.get(TOPOLOGY_ENV_VAR, DEFAULT_TOPOLOGY_PATH))
+    configured = os.environ.get(TOPOLOGY_ENV_VAR)
     try:
-        topology = load_topology(topology_path)
-    except TopologyValidationError as exc:
+        if configured:
+            topology = load_topology(Path(configured))
+        else:
+            resource = files("nettwin").joinpath("fixtures", "healthy.yaml")
+            with as_file(resource) as topology_path:
+                topology = load_topology(topology_path)
+    except (TopologyValidationError, OSError) as exc:
         print(f"NetTwin MCP: failed to load topology: {exc}", file=sys.stderr)
         return 1
-    logger.info("loaded topology from %s", topology_path)
+    logger.info("loaded %s topology", "configured" if configured else "synthetic bundled")
     server = create_server(topology)
     server.run(transport="stdio")
     return 0

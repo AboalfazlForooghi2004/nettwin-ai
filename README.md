@@ -47,7 +47,7 @@ ruff check .
 python -m nettwin.main
 
 # Run the read-only MCP server (stdio); topology from $NETTWIN_TOPOLOGY
-# (default: fixtures/healthy.yaml)
+# (default: bundled synthetic healthy topology)
 nettwin-mcp            # or: python -m nettwin.mcp_server
 
 # Reproduce the acceptance demonstration (six example MCP tool calls)
@@ -108,7 +108,7 @@ python scripts/lab_demo.py
 #    (LLM part asks each model for VERDICT: <status> and prints an
 #     accuracy table against the deterministic engine)
 
-# 5. MCP server (topology from $NETTWIN_TOPOLOGY, default healthy fixture)
+# 5. MCP server (topology from $NETTWIN_TOPOLOGY, bundled synthetic healthy fixture)
 NETTWIN_TOPOLOGY=fixtures/lab_hq.yaml nettwin-mcp
 ```
 
@@ -154,3 +154,7 @@ The MVP demonstrates: topology loading, multi-tenant VRF modeling,
 connectivity diagnostics with evidence, what-if route/link simulation, and
 read-only MCP tools. See `IMPLEMENTATION_STATUS.md` for progress and known
 limitations.
+
+## License
+
+Apache-2.0; see [LICENSE](LICENSE). Distribution remains subject to final beta review.
