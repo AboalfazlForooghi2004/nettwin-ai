@@ -41,6 +41,8 @@ def main(argv: list[str] | None = None) -> int:
     firewall.add_argument("--protocol", choices=["tcp", "udp"], default="tcp")
     firewall.add_argument("--dport", type=int, required=True)
     firewall.add_argument("--sport", type=int)
+    firewall.add_argument("--iifname")
+    firewall.add_argument("--oifname")
     firewall.add_argument("--hook", choices=["input", "output", "forward"], default="input")
     args = parser.parse_args(argv)
     if args.command is None:
@@ -71,6 +73,7 @@ def main(argv: list[str] | None = None) -> int:
             report = evaluate_filter(
                 data, source=args.src, destination=args.dst, protocol=args.protocol,
                 dport=args.dport, sport=args.sport, hook=args.hook,
+                iifname=args.iifname, oifname=args.oifname,
             )
         except (OSError, ValueError) as exc:
             print(f"Invalid filter query: {exc}", file=sys.stderr)

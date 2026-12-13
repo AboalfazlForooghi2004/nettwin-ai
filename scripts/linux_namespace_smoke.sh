@@ -121,3 +121,23 @@ for port, verdict in [(8080, "drop"), (9090, "drop"), (80, "accept")]:
     assert report["status"] == f"modeled_{verdict}", report
 print("Chain traversal validated with kernel-generated JSON")
 PY
+
+# Exercise static sets and exact interface names using actual nft JSON.
+sudo ip netns exec "$ns" nft 'add set inet nettwin_test ports { type inet_service; elements = { 9443, 9444 }; }'
+sudo ip netns exec "$ns" nft add rule inet nettwin_test input tcp dport @ports drop
+sudo ip netns exec "$ns" nft 'add rule inet nettwin_test input iifname "dummy0" tcp dport 7070-7072 drop'
+sudo ip netns exec "$ns" "$python" -m nettwin.main snapshot -o "$work/operands.json"
+for port in 9443 7071 7073; do
+    sudo "$python" -m nettwin.main filter-offline "$work/operands.json" --src 192.0.2.2 --dst 192.0.2.1 --iifname dummy0 --dport "$port" > "$work/operand-$port.json"
+done
+"$python" - "$work" <<'PY'
+import json
+import sys
+from pathlib import Path
+
+directory = Path(sys.argv[1])
+for port, verdict in [(9443, "drop"), (7071, "drop"), (7073, "accept")]:
+    report = json.loads((directory / f"operand-{port}.json").read_text())
+    assert report["status"] == f"modeled_{verdict}", report
+print("Static set and interface/range JSON tests passed")
+PY

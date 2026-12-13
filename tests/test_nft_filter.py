@@ -81,3 +81,33 @@ def test_later_base_chain_can_drop():
     assert result["chain"]["name"] == "later"
     records[-1]["chain"]["prio"] = 0
     assert lookup(data, 80)["status"] == "unknown"
+
+
+def test_static_set_and_range():
+    data = snapshot()
+    records = data["sections"]["nftables"]["data"]["nftables"]
+    match = records[1]["rule"]["expr"][0]["match"]
+    match["op"] = "in"
+    match["right"] = {"set": [443, {"range": [8000, 8010]}]}
+    assert lookup(data, 8005)["status"] == "modeled_drop"
+    assert lookup(data, 8011)["status"] == "modeled_accept"
+    records.append({"set": {"family": "inet", "table": "filter", "name": "ports",
+                             "type": "inet_service", "elem": [443, 8443]}})
+    match["right"] = "@ports"
+    assert lookup(data, 8443)["status"] == "modeled_drop"
+    records[-1]["set"]["flags"] = ["timeout"]
+    assert lookup(data, 8443)["status"] == "unknown"
+
+
+def test_interface_requires_explicit_evidence():
+    data = snapshot()
+    match = data["sections"]["nftables"]["data"]["nftables"][1]["rule"]["expr"][0]["match"]
+    match["left"] = {"meta": {"key": "iifname"}}
+    match["right"] = "eth0"
+    assert lookup(data)["status"] == "unknown"
+    args = {"source": "192.0.2.1", "destination": "198.51.100.2",
+            "protocol": "tcp", "dport": 443}
+    assert evaluate_filter(data, iifname="eth0", **args)["status"] == "modeled_drop"
+    assert evaluate_filter(data, iifname="eth1", **args)["status"] == "modeled_accept"
+    match["right"] = "eth*"
+    assert evaluate_filter(data, iifname="eth1", **args)["status"] == "unknown"
