@@ -53,3 +53,31 @@ def test_incomplete():
     data = snapshot()
     data["sections"]["nftables"]["status"] = "error"
     assert lookup(data)["status"] == "unknown"
+
+
+def test_jump_return_and_goto():
+    data = snapshot()
+    records = data["sections"]["nftables"]["data"]["nftables"]
+    records.insert(1, {"chain": {"family": "inet", "table": "filter", "name": "child"}})
+    records.insert(2, {"rule": {"family": "inet", "table": "filter", "chain": "input",
+                                "handle": 8, "expr": [{"jump": {"target": "child"}}]}})
+    records.append({"rule": {"family": "inet", "table": "filter", "chain": "child",
+                             "handle": 9, "expr": [{"return": None}]}})
+    assert lookup(data)["status"] == "modeled_drop"
+    records[2]["rule"]["expr"] = [{"goto": {"target": "child"}}]
+    assert lookup(data)["status"] == "modeled_accept"
+    records[-1]["rule"]["expr"] = [{"jump": {"target": "child"}}]
+    assert lookup(data)["status"] == "unknown"
+
+
+def test_later_base_chain_can_drop():
+    data = snapshot()
+    records = data["sections"]["nftables"]["data"]["nftables"]
+    records[0]["chain"]["prio"] = 0
+    records.append({"chain": {"family": "inet", "table": "filter", "name": "later",
+                               "hook": "input", "prio": 10, "type": "filter", "policy": "drop"}})
+    result = lookup(data, 80)
+    assert result["status"] == "modeled_drop"
+    assert result["chain"]["name"] == "later"
+    records[-1]["chain"]["prio"] = 0
+    assert lookup(data, 80)["status"] == "unknown"

@@ -99,3 +99,25 @@ assert drop["status"] == "modeled_drop", drop
 assert accept["status"] == "modeled_accept", accept
 print("Offline filter model accepted actual kernel-generated nftables JSON")
 PY
+
+# Exercise regular chains and later base-chain drop using real nft JSON.
+sudo ip netns exec "$ns" nft add chain inet nettwin_test child
+sudo ip netns exec "$ns" nft add rule inet nettwin_test child tcp dport 8080 drop
+sudo ip netns exec "$ns" nft add rule inet nettwin_test input jump child
+sudo ip netns exec "$ns" nft 'add chain inet nettwin_test later { type filter hook input priority 10; policy accept; }'
+sudo ip netns exec "$ns" nft add rule inet nettwin_test later tcp dport 9090 drop
+sudo ip netns exec "$ns" "$python" -m nettwin.main snapshot -o "$work/chains.json"
+for port in 8080 9090 80; do
+    sudo "$python" -m nettwin.main filter-offline "$work/chains.json" --src 192.0.2.2 --dst 192.0.2.1 --dport "$port" > "$work/filter-$port.json"
+done
+"$python" - "$work" <<'PY'
+import json
+import sys
+from pathlib import Path
+
+directory = Path(sys.argv[1])
+for port, verdict in [(8080, "drop"), (9090, "drop"), (80, "accept")]:
+    report = json.loads((directory / f"filter-{port}.json").read_text())
+    assert report["status"] == f"modeled_{verdict}", report
+print("Chain traversal validated with kernel-generated JSON")
+PY
