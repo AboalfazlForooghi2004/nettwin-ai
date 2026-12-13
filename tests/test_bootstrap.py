@@ -1,5 +1,4 @@
 """Basic bootstrap tests for TASK-001."""
-
 from __future__ import annotations
 
 import nettwin
@@ -11,7 +10,7 @@ def test_package_imports() -> None:
 
 
 def test_entry_point_runs(capsys) -> None:
-    exit_code = main()
+    exit_code = main([])
     assert exit_code == 0
     captured = capsys.readouterr()
     assert "startup OK" in captured.out
