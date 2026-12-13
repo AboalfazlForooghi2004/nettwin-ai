@@ -36,3 +36,14 @@ uses the model's default reasoning effort. Do not silently downgrade models
 or use paid-only alternatives when inference fails.
 
 Model documentation: https://developers.cloudflare.com/workers-ai/models/gpt-oss-120b/
+
+
+## Free-plan policy
+
+GPT-OSS-120B is available within the Workers Free allocation according to the
+Cloudflare pricing documentation updated December 9, 2026. Free allocation is
+10,000 Neurons per day, resetting at 00:00 UTC. On the Free plan, requests stop
+when the allocation is exhausted; paid accounts may incur overage charges.
+Keep the account on Workers Free if zero charges are required. NetTwin cannot
+verify the account's billing plan, shared quota or availability from model ID.
+No paid model fallback or automatic plan upgrade is performed.

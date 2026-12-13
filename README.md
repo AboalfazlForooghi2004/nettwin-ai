@@ -52,6 +52,8 @@ python scripts/demo_mcp.py
 | `diagnose_connectivity` | Full findings with evidence + recommendations |
 | `simulate_route_removal` | What-if route removal impact report |
 | `simulate_link_failure` | What-if link failure impact report |
+| `diagnose_linux` | Scoped offline Linux route and filter evidence, optional return lookup |
+| `compare_linux_snapshots` | Compare caller-supplied Linux snapshot records |
 
 The server exposes **no** shell, SSH, Python execution, or write operations.
 Simulations run on deep copies; the original topology is never modified.

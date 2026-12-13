@@ -9,8 +9,11 @@ def diagnose_linux(
     snapshot: dict, *, source: str, destination: str, protocol: str,
     dport: int, sport: int | None = None, mark: int = 0,
     hook: str = "forward", iifname: str | None = None, oifname: str | None = None,
+    reverse_mark: int | None = None, expected_return_oif: str | None = None,
 ) -> dict:
     """Identify conditional blockers; the two stages are not a packet simulation."""
+    if expected_return_oif is not None and reverse_mark is None:
+        raise ValueError("expected return interface requires an explicit reverse mark")
     routing = offline_route(snapshot, destination, source=source, mark=mark)
     filtering = evaluate_filter(
         snapshot, source=source, destination=destination, protocol=protocol,
@@ -29,15 +32,37 @@ def diagnose_linux(
     if hook != "input" and oifname and routing["status"] == "modeled_route":
         if routing["route"].get("dev") != oifname:
             unknown.append("interface_context_conflict")
+    reverse_route = None
+    advisories = []
+    if reverse_mark is not None:
+        reverse_route = offline_route(snapshot, source, source=destination, mark=reverse_mark)
+        reverse_status = reverse_route["status"]
+        if reverse_status == "unknown":
+            unknown.append("reverse_routing")
+        elif reverse_status in {"modeled_block", "modeled_no_route"}:
+            findings.append({
+                "code": "REVERSE_ROUTE_BLOCKER", "evidence": "reverse_routing",
+                "reason": reverse_route.get("reason"),
+            })
+        elif expected_return_oif is not None:
+            actual = reverse_route["route"].get("dev")
+            if actual != expected_return_oif:
+                advisories.append({
+                    "code": "RETURN_INTERFACE_MISMATCH", "evidence": "reverse_routing",
+                    "expected": expected_return_oif, "modeled": actual,
+                    "reason": "Return lookup differs from caller-supplied interface expectation.",
+                })
     status = "incomplete" if unknown else (
         "candidate_blockers" if findings else "no_blocker_in_modeled_checks"
     )
     return {
         "status": status, "findings": findings, "unknown_checks": unknown,
-        "routing": routing, "filtering": filtering,
+        "routing": routing, "filtering": filtering, "reverse_routing": reverse_route,
+        "advisories": advisories,
         "limitations": [
             "Independent checks on caller-supplied fields, not a sequential packet path.",
             "The selected hook and mark are assumptions; NAT, conntrack and other hooks are not modeled.",
-            "No proof of reachability, actual incident cause, reverse path or remote delivery.",
+            "Reverse lookup swaps IPv4 addresses with an explicit mark; no reverse firewall or NAT simulation.",
+            "Interface mismatch is advisory, not proof of failure; no end-to-end delivery guarantee.",
         ],
     }

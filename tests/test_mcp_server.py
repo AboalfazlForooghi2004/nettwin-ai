@@ -26,6 +26,8 @@ REQUIRED_TOOLS = {
     "diagnose_connectivity",
     "simulate_route_removal",
     "simulate_link_failure",
+    "diagnose_linux",
+    "compare_linux_snapshots",
 }
 
 
@@ -80,7 +82,7 @@ def test_all_required_tools_registered(healthy_server) -> None:
     tools = list_tools(server)
     names = {tool.name for tool in tools}
     assert names == REQUIRED_TOOLS == READ_ONLY_TOOLS
-    assert len(tools) == 8
+    assert len(tools) == 10
     for tool in tools:
         assert tool.description, f"{tool.name} has no description"
 
@@ -573,3 +575,32 @@ def test_status_values_are_explicit(healthy_server) -> None:
         )
     )
     assert body["status"] in {status.value for status in DiagnosticStatus}
+
+
+def test_linux_tools_read_only_offline(healthy_server):
+    server, _ = healthy_server
+    snapshot = {"schema_version": 1, "scope": "current-network-namespace", "sections": {}}
+    result = call(server, "diagnose_linux", {
+        "snapshot": snapshot, "source": "192.0.2.1",
+        "destination": "198.51.100.2", "protocol": "tcp", "dport": 443,
+        "reverse_mark": 0,
+    })
+    body = payload(result)
+    assert body["ok"] is True
+    assert body["report"]["status"] == "incomplete"
+    assert "reverse_routing" in body["report"]["unknown_checks"]
+    body = payload(call(server, "compare_linux_snapshots", {
+        "before": snapshot, "after": snapshot, "configuration": True,
+    }))
+    assert body["ok"] is True
+    assert body["report"]["complete"] is False
+
+
+def test_linux_tool_invalid_input(healthy_server):
+    server, _ = healthy_server
+    body = payload(call(server, "diagnose_linux", {
+        "snapshot": {}, "source": "not-an-address",
+        "destination": "198.51.100.2", "protocol": "tcp", "dport": 443,
+    }))
+    assert body["ok"] is False
+    assert body["error"]["code"] == "invalid_input"

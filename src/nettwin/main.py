@@ -58,6 +58,8 @@ def main(argv: list[str] | None = None) -> int:
     diagnosis.add_argument("--hook", choices=["input", "output", "forward"], default="forward")
     diagnosis.add_argument("--iifname")
     diagnosis.add_argument("--oifname")
+    diagnosis.add_argument("--reverse-mark", type=lambda value: int(value, 0), help="Model swapped addresses with explicit return mark")
+    diagnosis.add_argument("--expected-return-oif", help="Compare return lookup to an explicitly expected interface")
     args = parser.parse_args(argv)
     if args.command is None:
         print(f"NetTwin AI v{__version__} — startup OK")
@@ -103,6 +105,7 @@ def main(argv: list[str] | None = None) -> int:
                 data, source=args.src, destination=args.dst, protocol=args.protocol,
                 dport=args.dport, sport=args.sport, mark=args.mark, hook=args.hook,
                 iifname=args.iifname, oifname=args.oifname,
+                reverse_mark=args.reverse_mark, expected_return_oif=args.expected_return_oif,
             )
         except (OSError, ValueError) as exc:
             print(f"Invalid diagnosis query: {exc}", file=sys.stderr)

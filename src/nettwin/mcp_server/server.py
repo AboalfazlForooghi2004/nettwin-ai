@@ -41,7 +41,9 @@ from nettwin.errors import (
     TopologyValidationError,
 )
 from nettwin.graph import NetworkGraph
+from nettwin.linux_diagnosis import diagnose_linux as analyze_linux
 from nettwin.simulation import SimulationChange, SimulationReport, WhatIfEngine
+from nettwin.snapshot_diff import compare_snapshots
 
 logger = logging.getLogger("nettwin.mcp")
 
@@ -61,6 +63,8 @@ READ_ONLY_TOOLS = frozenset(
         "diagnose_connectivity",
         "simulate_route_removal",
         "simulate_link_failure",
+        "diagnose_linux",
+        "compare_linux_snapshots",
     }
 )
 
@@ -145,6 +149,17 @@ class ToolResponse(BaseModel):
     recommendations: list[str] | None = None
     finding_codes: list[str] | None = None
     limitations: list[str] | None = None
+
+
+class LinuxEvidenceResponse(BaseModel):
+    """Separate status vocabulary for scoped offline Linux evidence."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    ok: bool
+    summary: str
+    report: dict | None = None
+    error: ErrorDetail | None = None
 
 
 class SimulationResponse(ToolResponse):
@@ -464,6 +479,53 @@ def create_server(topology: Topology) -> MCPServer:
         except NetTwinError as exc:
             return _error_response(exc, simulation=True)
         return _simulation_response(report)
+
+    @server.tool(
+        description=(
+            "Analyze a supplied Linux snapshot offline for conditional route and nftables "
+            "blockers. Optional explicit reverse mark models a swapped-address lookup. "
+            "No live collection, file access, configuration changes or delivery proof."
+        )
+    )
+    def diagnose_linux(
+        snapshot: dict, source: str, destination: str, protocol: str,
+        dport: int, sport: int | None = None, mark: int = 0,
+        hook: str = "forward", iifname: str | None = None, oifname: str | None = None,
+        reverse_mark: int | None = None, expected_return_oif: str | None = None,
+    ) -> LinuxEvidenceResponse:
+        try:
+            report = analyze_linux(
+                snapshot, source=source, destination=destination, protocol=protocol,
+                dport=dport, sport=sport, mark=mark, hook=hook,
+                iifname=iifname, oifname=oifname, reverse_mark=reverse_mark,
+                expected_return_oif=expected_return_oif,
+            )
+        except (ValueError, TypeError):
+            return LinuxEvidenceResponse(
+                ok=False, summary="Invalid Linux diagnostic input",
+                error=ErrorDetail(code="invalid_input", message="Check snapshot and packet fields."),
+            )
+        return LinuxEvidenceResponse(ok=True, summary=report["status"], report=report)
+
+    @server.tool(
+        description=(
+            "Compare two supplied Linux snapshots offline. Configuration mode ignores "
+            "supported runtime counters only; it does not prove policy equivalence."
+        )
+    )
+    def compare_linux_snapshots(
+        before: dict, after: dict, configuration: bool = False,
+    ) -> LinuxEvidenceResponse:
+        try:
+            report = compare_snapshots(before, after, configuration=configuration)
+        except (ValueError, TypeError):
+            return LinuxEvidenceResponse(
+                ok=False, summary="Invalid Linux snapshot input",
+                error=ErrorDetail(code="invalid_input", message="Check snapshot schemas."),
+            )
+        return LinuxEvidenceResponse(
+            ok=True, summary="Scoped snapshot comparison", report=report,
+        )
 
     return server
 
