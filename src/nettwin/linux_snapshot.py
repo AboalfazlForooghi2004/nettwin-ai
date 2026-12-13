@@ -6,7 +6,7 @@ from __future__ import annotations
 
 import json
 import subprocess
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Any
 
 SCHEMA_VERSION = 1
@@ -25,7 +25,7 @@ def collect_snapshot(timeout: float = 10.0) -> dict[str, Any]:
     """Collect state from the current network namespace without changing it."""
     if timeout <= 0:
         raise ValueError("timeout must be positive")
-    started = datetime.now(timezone.utc).isoformat()
+    started = datetime.now(UTC).isoformat()
     sections: dict[str, Any] = {}
     for name, command in COMMANDS.items():
         result: dict[str, Any] = {"command": list(command)}
@@ -59,12 +59,12 @@ def collect_snapshot(timeout: float = 10.0) -> dict[str, Any]:
                     result.update(status="error", error=str(exc))
                 else:
                     result.update(status="ok", data=data)
-        result["collected_at"] = datetime.now(timezone.utc).isoformat()
+        result["collected_at"] = datetime.now(UTC).isoformat()
         sections[name] = result
     return {
         "schema_version": SCHEMA_VERSION,
         "started_at": started,
-        "finished_at": datetime.now(timezone.utc).isoformat(),
+        "finished_at": datetime.now(UTC).isoformat(),
         "scope": "current-network-namespace",
         "atomic": False,
         "complete": all(s["status"] == "ok" for s in sections.values()),
