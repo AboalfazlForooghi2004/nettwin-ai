@@ -44,3 +44,7 @@ def test_legacy_gateway_preserved():
 
 def test_redirect_is_rejected():
     assert llm._NoRedirect().redirect_request(None, None, 302, "", {}, "https://example.invalid") is None
+
+
+def test_default_is_gpt_oss_120b():
+    assert llm.CLOUDFLARE_MODEL == "@cf/openai/gpt-oss-120b"

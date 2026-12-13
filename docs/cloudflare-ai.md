@@ -14,7 +14,7 @@ LLM helper. The Linux diagnostic explanation integration is a separate milestone
 
 The endpoint is fixed to HTTPS on api.cloudflare.com in Cloudflare mode:
 `/client/v4/accounts/<account_id>/ai/v1/chat/completions`.
-The default model is `@cf/meta/llama-3.1-8b-instruct`; change the model via
+The default model is `@cf/openai/gpt-oss-120b`; change the model via
 LLM_MODELS and LLM_DEFAULT_MODEL. The list command shows configured IDs, not
 a live Workers AI catalog. No network snapshot is uploaded automatically.
 Do not transmit real IPs, configurations, credentials or customer evidence
@@ -26,3 +26,13 @@ Official documentation:
 - https://developers.cloudflare.com/workers-ai/get-started/rest-api/
 - https://developers.cloudflare.com/workers-ai/configuration/open-ai-compatibility/
 - https://developers.cloudflare.com/workers-ai/platform/pricing/
+
+## Model selection
+
+GPT-OSS-120B is the default reasoning model (128K context, function calling).
+Its quality on NetTwin's networking scenarios must be measured against the
+deterministic engine; model size is not a correctness guarantee. The provider
+uses the model's default reasoning effort. Do not silently downgrade models
+or use paid-only alternatives when inference fails.
+
+Model documentation: https://developers.cloudflare.com/workers-ai/models/gpt-oss-120b/

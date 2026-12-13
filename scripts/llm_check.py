@@ -27,7 +27,7 @@ ENV_KEYS = (
     "LLM_PROVIDER", "LLM_BASE_URL", "LLM_API_KEY", "LLM_MODELS", "LLM_DEFAULT_MODEL",
     "CLOUDFLARE_ACCOUNT_ID", "CLOUDFLARE_API_TOKEN",
 )
-CLOUDFLARE_MODEL = "@cf/meta/llama-3.1-8b-instruct"
+CLOUDFLARE_MODEL = "@cf/openai/gpt-oss-120b"
 
 
 def resolve_provider(env: dict[str, str]) -> dict[str, str]:
