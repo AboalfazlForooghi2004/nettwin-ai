@@ -1,6 +1,7 @@
 """Combine independent, scoped routing and firewall evidence without asserting delivery."""
 from __future__ import annotations
 
+from nettwin.nat_inventory import inventory_nat
 from nettwin.nft_filter import evaluate_filter
 from nettwin.offline_routing import offline_route
 
@@ -10,6 +11,7 @@ def diagnose_linux(
     dport: int, sport: int | None = None, mark: int = 0,
     hook: str = "forward", iifname: str | None = None, oifname: str | None = None,
     reverse_mark: int | None = None, expected_return_oif: str | None = None,
+    ct_state: str | None = None,
 ) -> dict:
     """Identify conditional blockers; the two stages are not a packet simulation."""
     if expected_return_oif is not None and reverse_mark is None:
@@ -18,6 +20,7 @@ def diagnose_linux(
     filtering = evaluate_filter(
         snapshot, source=source, destination=destination, protocol=protocol,
         dport=dport, sport=sport, hook=hook, iifname=iifname, oifname=oifname,
+        ct_state=ct_state,
     )
     findings = []
     if routing["status"] in {"modeled_block", "modeled_no_route"}:
@@ -52,16 +55,23 @@ def diagnose_linux(
                     "expected": expected_return_oif, "modeled": actual,
                     "reason": "Return lookup differs from caller-supplied interface expectation.",
                 })
+    nat = inventory_nat(snapshot)
+    if nat["status"] == "observed" and (nat["chains"] or nat["statements"]):
+        advisories.append({
+            "code": "NAT_CONTEXT_REQUIRED", "evidence": "nat_inventory",
+            "reason": "Translation configuration exists; packet fields may differ at each hook.",
+        })
+        unknown.append("nat_translation")
     status = "incomplete" if unknown else (
         "candidate_blockers" if findings else "no_blocker_in_modeled_checks"
     )
     return {
         "status": status, "findings": findings, "unknown_checks": unknown,
         "routing": routing, "filtering": filtering, "reverse_routing": reverse_route,
-        "advisories": advisories,
+        "advisories": advisories, "nat_inventory": nat,
         "limitations": [
             "Independent checks on caller-supplied fields, not a sequential packet path.",
-            "The selected hook and mark are assumptions; NAT, conntrack and other hooks are not modeled.",
+            "The hook, mark and optional connection state are assumptions; NAT and other hooks are not simulated.",
             "Reverse lookup swaps IPv4 addresses with an explicit mark; no reverse firewall or NAT simulation.",
             "Interface mismatch is advisory, not proof of failure; no end-to-end delivery guarantee.",
         ],

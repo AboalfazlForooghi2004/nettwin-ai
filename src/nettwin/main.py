@@ -12,7 +12,8 @@ from nettwin import __version__
 from nettwin.linux_diagnosis import diagnose_linux
 from nettwin.linux_routing import route_lookup
 from nettwin.linux_snapshot import collect_snapshot
-from nettwin.nft_filter import evaluate_filter
+from nettwin.nat_inventory import inventory_nat
+from nettwin.nft_filter import CT_STATES, evaluate_filter
 from nettwin.offline_routing import offline_route
 from nettwin.snapshot_diff import compare_snapshots
 
@@ -46,6 +47,9 @@ def main(argv: list[str] | None = None) -> int:
     firewall.add_argument("--sport", type=int)
     firewall.add_argument("--iifname")
     firewall.add_argument("--oifname")
+    firewall.add_argument("--ct-state", choices=sorted(CT_STATES))
+    nat = commands.add_parser("nat-inventory", help="List configured nftables NAT statements")
+    nat.add_argument("snapshot", type=Path)
     firewall.add_argument("--hook", choices=["input", "output", "forward"], default="input")
     diagnosis = commands.add_parser("diagnose", help="Combine scoped offline routing and filter findings")
     diagnosis.add_argument("snapshot", type=Path)
@@ -58,6 +62,7 @@ def main(argv: list[str] | None = None) -> int:
     diagnosis.add_argument("--hook", choices=["input", "output", "forward"], default="forward")
     diagnosis.add_argument("--iifname")
     diagnosis.add_argument("--oifname")
+    diagnosis.add_argument("--ct-state", choices=sorted(CT_STATES))
     diagnosis.add_argument("--reverse-mark", type=lambda value: int(value, 0), help="Model swapped addresses with explicit return mark")
     diagnosis.add_argument("--expected-return-oif", help="Compare return lookup to an explicitly expected interface")
     args = parser.parse_args(argv)
@@ -85,13 +90,22 @@ def main(argv: list[str] | None = None) -> int:
             return 1
         print(json.dumps(report, indent=2))
         return 2 if report["status"] == "unknown" else 0
+    if args.command == "nat-inventory":
+        try:
+            data = json.loads(args.snapshot.read_text(encoding="utf-8"))
+            report = inventory_nat(data)
+        except (OSError, ValueError):
+            print("Invalid snapshot", file=sys.stderr)
+            return 1
+        print(json.dumps(report, indent=2))
+        return 2 if report["status"] == "unknown" else 0
     if args.command == "filter-offline":
         try:
             data = json.loads(args.snapshot.read_text(encoding="utf-8"))
             report = evaluate_filter(
                 data, source=args.src, destination=args.dst, protocol=args.protocol,
                 dport=args.dport, sport=args.sport, hook=args.hook,
-                iifname=args.iifname, oifname=args.oifname,
+                iifname=args.iifname, oifname=args.oifname, ct_state=args.ct_state,
             )
         except (OSError, ValueError) as exc:
             print(f"Invalid filter query: {exc}", file=sys.stderr)
@@ -104,7 +118,7 @@ def main(argv: list[str] | None = None) -> int:
             report = diagnose_linux(
                 data, source=args.src, destination=args.dst, protocol=args.protocol,
                 dport=args.dport, sport=args.sport, mark=args.mark, hook=args.hook,
-                iifname=args.iifname, oifname=args.oifname,
+                iifname=args.iifname, oifname=args.oifname, ct_state=args.ct_state,
                 reverse_mark=args.reverse_mark, expected_return_oif=args.expected_return_oif,
             )
         except (OSError, ValueError) as exc:

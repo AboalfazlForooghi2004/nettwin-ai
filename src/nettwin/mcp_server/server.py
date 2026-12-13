@@ -492,13 +492,14 @@ def create_server(topology: Topology) -> MCPServer:
         dport: int, sport: int | None = None, mark: int = 0,
         hook: str = "forward", iifname: str | None = None, oifname: str | None = None,
         reverse_mark: int | None = None, expected_return_oif: str | None = None,
+        ct_state: str | None = None,
     ) -> LinuxEvidenceResponse:
         try:
             report = analyze_linux(
                 snapshot, source=source, destination=destination, protocol=protocol,
                 dport=dport, sport=sport, mark=mark, hook=hook,
                 iifname=iifname, oifname=oifname, reverse_mark=reverse_mark,
-                expected_return_oif=expected_return_oif,
+                expected_return_oif=expected_return_oif, ct_state=ct_state,
             )
         except (ValueError, TypeError):
             return LinuxEvidenceResponse(

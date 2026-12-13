@@ -91,3 +91,19 @@ def test_reverse_expectation_requires_mark():
 
     with pytest.raises(ValueError):
         lookup(snapshot(), expected_return_oif="eth0")
+
+
+def test_nat_context_prevents_complete_diagnosis():
+    data = snapshot()
+    records = data["sections"]["nftables"]["data"]["nftables"]
+    records.extend([
+        {"chain": {"family": "ip", "table": "nat", "name": "pre",
+                   "type": "nat", "hook": "prerouting", "prio": -100}},
+        {"rule": {"family": "ip", "table": "nat", "chain": "pre", "handle": 21,
+                  "expr": [{"dnat": {"addr": "192.0.2.10"}}]}},
+    ])
+    report = lookup(data, 80)
+    assert report["status"] == "incomplete"
+    assert "nat_translation" in report["unknown_checks"]
+    assert report["nat_inventory"]["statements"][0]["kind"] == "dnat"
+    assert report["nat_inventory"]["statements"][0]["handle"] == 21

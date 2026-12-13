@@ -31,3 +31,7 @@ firewall hooks, NAT, conntrack, reverse-path filtering or another host.
 The read-only MCP tools `diagnose_linux` and `compare_linux_snapshots`
 accept caller-supplied snapshot objects, not local file paths or arbitrary
 commands. The graph-model tools remain available. No AI API is required.
+
+## NAT and connection-state boundary
+
+Use `--ct-state established` (or new, related, invalid, untracked) to model an explicitly assumed state. Missing required state remains unknown. `nettwin nat-inventory snapshot.json` lists configured translation statements and rule handles. A diagnosis with observed IPv4/inet NAT configuration stays incomplete until stage-specific translated packet fields can be established. This is not a NAT simulation or conntrack table reader.

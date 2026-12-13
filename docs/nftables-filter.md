@@ -26,3 +26,5 @@ Exact interface names can be supplied with `--iifname` and `--oifname`.
 Missing interface context, wildcard patterns, dynamic/timed sets, maps and
 unsupported expressions remain unknown. Set elements must be present in the
 snapshot's named set object.
+
+Connection-state matches support explicitly supplied `--ct-state` values and static sets; no state is inferred from packet headers. NAT is inventoried separately with `nettwin nat-inventory`, not simulated.
