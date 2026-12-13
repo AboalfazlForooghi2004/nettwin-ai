@@ -141,3 +141,18 @@ for port, verdict in [(9443, "drop"), (7071, "drop"), (7073, "accept")]:
     assert report["status"] == f"modeled_{verdict}", report
 print("Static set and interface/range JSON tests passed")
 PY
+
+# Combined diagnosis on collected kernel evidence; not a packet-delivery test.
+sudo "$python" -m nettwin.main diagnose "$work/operands.json" --src 192.0.2.1 --dst 198.51.100.2 --hook input --iifname dummy0 --dport 9443 > "$work/diagnosis.json"
+"$python" - "$work/diagnosis.json" <<'PY'
+import json
+import sys
+from pathlib import Path
+
+report = json.loads(Path(sys.argv[1]).read_text())
+assert report["status"] == "candidate_blockers", report
+assert report["routing"]["status"] == "modeled_route"
+assert report["filtering"]["status"] == "modeled_drop"
+assert any(f["code"] == "FILTER_BLOCKER" for f in report["findings"])
+print("Combined diagnostic candidate validated with collected evidence")
+PY
