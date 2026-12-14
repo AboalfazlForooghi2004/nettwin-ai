@@ -35,7 +35,11 @@ dependencies before enabling them on production systems.
 
 ## Pending security gate
 
-Host-key verification is not yet enforced across all direct and nested SSH paths.
-Do not run live collection against production or untrusted networks until the
-trust policy and regression tests are implemented. Offline fixtures and dry runs
-remain the acceptance scope for this integration step.
+Direct Cisco and seed SSH now request strict host-key checking using the
+operator's independently verified OpenSSH known_hosts entries. Unknown or
+changed keys must be rejected; do not populate known_hosts from unverified
+network observations. Live nested SSH is blocked before dispatch because the
+current IOS terminal forwarding cannot independently attest the next hop.
+Offline transcripts remain available. This is containment, not a complete
+secure recursive transport; authorized isolated lab validation is still required.
+Do not use production credentials or deploy the experimental collectors.

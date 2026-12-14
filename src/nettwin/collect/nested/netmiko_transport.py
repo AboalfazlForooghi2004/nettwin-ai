@@ -77,7 +77,7 @@ def _classify_connect_failure(exc: BaseException, message: str) -> str:
         return "timeout"
     if "refused" in text:
         return "refused"
-    if "host key" in text or "hostkey" in text:
+    if "host key" in text or "hostkey" in text or "known_hosts" in text or "badhostkey" in name:
         return "hostkey"
     return "unreachable"
 
@@ -267,6 +267,8 @@ def netmiko_root_session(
             port=port,
             conn_timeout=int(limits.connect_timeout),
             fast_cli=False,
+            ssh_strict=True,
+            system_host_keys=True,
         )
     except Exception as exc:  # netmiko raises a family of socket/auth errors
         # Report *why*. Calling every connect failure a timeout sends the
@@ -290,6 +292,7 @@ def netmiko_root_session(
         limits=limits,
         username=username,
         password=password,
+        live_ssh=True,
     )
     if base_prompt:
         session.hostname = base_prompt

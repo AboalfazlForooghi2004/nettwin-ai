@@ -500,3 +500,31 @@ def test_seed_timeout_is_reported_as_a_timeout() -> None:
 )
 def test_connect_failure_classification(message: str, kind: str) -> None:
     assert module._classify_connect_failure(Exception(message), message) == kind
+
+
+def test_direct_ssh_factories_require_known_host_keys() -> None:
+    from nettwin.collect.cisco_ios import default_connect
+
+    connection = FakeConnectHandlerResult(FakeParamikoChannel([]))
+    with patch("netmiko.ConnectHandler", return_value=connection) as connect:
+        default_connect(host="192.0.2.1", username="u", password=PASS, port=22, timeout=5)
+        assert connect.call_args.kwargs["ssh_strict"] is True
+        assert connect.call_args.kwargs["system_host_keys"] is True
+        module.netmiko_root_session("192.0.2.1", PASS, username="u", limits=FAST)
+        assert connect.call_args.kwargs["ssh_strict"] is True
+        assert connect.call_args.kwargs["system_host_keys"] is True
+
+
+def test_live_nested_ssh_fails_before_writing_credentials_or_command() -> None:
+    from nettwin.collect.nested.session import NestedConnectError
+
+    channel = FakeParamikoChannel([])
+    connection = FakeConnectHandlerResult(channel)
+    with patch("netmiko.ConnectHandler", return_value=connection):
+        root = module.netmiko_root_session("192.0.2.1", PASS, username="u", limits=FAST)
+    with pytest.raises(NestedConnectError, match="per-hop host key") as exc:
+        root.open_nested(neighbour_ip="192.0.2.2", username="u", password=PASS,
+                         transport_factory=netmiko_nested_transport)
+    assert exc.value.kind == "hostkey"
+    assert channel.sent == []
+    assert PASS not in str(exc.value)

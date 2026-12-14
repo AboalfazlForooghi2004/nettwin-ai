@@ -141,6 +141,7 @@ class IosShellSession:
         username: str | None = None,
         depth: int = 0,
         path: Sequence[str] = (),
+        live_ssh: bool = False,
     ) -> None:
         self.host = host
         self.depth = depth
@@ -150,6 +151,7 @@ class IosShellSession:
         self._password = password or ""
         self._username = username or ""
         self._closed = False
+        self._live_ssh = live_ssh
         self.hostname: str | None = None
         self.privilege: int = 0
         #: Full text of the most recent wait — lets callers inspect *why* a
@@ -173,6 +175,8 @@ class IosShellSession:
                 "",
             )
         prompt = self._await_prompt(self._limits.connect_timeout, context="initial prompt")
+        if self._live_ssh and not prompt.is_ready:
+            raise NestedConnectError("Live SSH session not authenticated at a ready prompt", "hostkey")
         if prompt.kind is PromptKind.USERNAME:
             if not self._username:
                 raise SessionAuthError(
@@ -253,6 +257,12 @@ class IosShellSession:
         """
         if self._closed:
             raise SessionClosedError(f"{self.host}: cannot nest from a closed session")
+
+        # An IOS terminal cannot independently attest the next SSH host key.
+        # Never dispatch a nested live command or forward credentials until a
+        # verified per-hop transport is available. Offline replay remains usable.
+        if self._live_ssh:
+            raise NestedConnectError("Live nested SSH disabled: per-hop host key verification required", "hostkey")
 
         self._transport.write(f"ssh -l {username} {neighbour_ip}\n")
         prompt = self._await_prompt(self._limits.connect_timeout, context="ssh handshake")

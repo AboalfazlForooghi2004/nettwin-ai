@@ -164,7 +164,7 @@ class CollectorConnectionError(CollectorError):
 
     def __init__(self, message: str, kind: str) -> None:
         super().__init__(message)
-        self.kind = kind  # "auth" | "timeout" | "unreachable" | "protocol"
+        self.kind = kind  # "auth" | "timeout" | "unreachable" | "protocol" | "hostkey"
 
 
 class SessionFactory(Protocol):
@@ -204,6 +204,8 @@ def _sanitize(message: str, secrets: Sequence[str]) -> str:
 
 def _classify_connect_failure(exc: BaseException) -> str:
     name = type(exc).__name__
+    if "BadHostKey" in name or "host key" in str(exc).lower() or "known_hosts" in str(exc).lower():
+        return "hostkey"
     if "Authentication" in name:
         return "auth"
     if "Timeout" in name or "TimeoutException" in name:
@@ -239,6 +241,8 @@ def default_connect(
             password=password,
             port=port,
             conn_timeout=timeout,
+            ssh_strict=True,
+            system_host_keys=True,
         )
     except Exception as exc:  # netmiko raises a family of socket/auth errors
         kind = _classify_connect_failure(exc)

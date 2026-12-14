@@ -33,7 +33,8 @@ python scripts/discover_recursive.py --seed 192.0.2.1 --dry-run --no-progress
 
 See [platform support and limitations](docs/multivendor-support.md).
 Live SSH collection is experimental and requires an authorized isolated
-lab and completion of the host-key trust review. Do not use production
+lab, preverified known_hosts entries, and completion of the security review.
+Live nested SSH is disabled until independent per-hop host-key verification exists. Do not use production
 credentials or commit collected evidence.
 
 ## Principles
