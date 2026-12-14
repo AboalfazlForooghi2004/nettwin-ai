@@ -38,3 +38,15 @@ route prefixes, explicit table/VRF values and reported next hops with JSON point
 into native evidence. It does not resolve routes, infer default VRFs, select an
 ECMP next hop, attest identity or establish reachability. Native data remains
 local and is authoritative for semantics omitted from the normalized facts.
+
+## Scoped digital twin inventory
+
+`build_twin` combines offline envelopes without conflating device IDs or scopes.
+It requires an explicit timezone-aware evaluation time and maximum age, preserves
+per-section freshness, and rejects duplicate captures for a device/scope pair.
+Address reuse across owners is review-required evidence, never automatic proof
+of a conflict or link. Cisco interface-brief addresses have no inferred prefix.
+FortiOS VDOM labels are preserved when supplied by the parser. The model contains
+no inferred links or forwarding verdicts. Native envelopes must be retained for
+resolving evidence pointers. Missing timestamps remain unknown; no timestamp
+can establish that network state has not changed since collection.

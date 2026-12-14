@@ -53,3 +53,7 @@ status. It does not yet normalize packet paths or certify live device support.
 The offline normalized fact model now links interface and route observations to
 native evidence rows. Explicit FortiOS command records preserve acquisition status
 and optional timestamps. No live collector or forwarding analysis is implied.
+
+The offline digital twin inventory now combines scoped device facts and address
+observations, with explicit per-section freshness and address reuse reporting.
+It does not infer cross-device links, shared VRFs or packet reachability.

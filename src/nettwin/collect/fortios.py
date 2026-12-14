@@ -86,6 +86,7 @@ class FortiosObservations:
                     "admin_state": i.admin_state,
                     "raw_status": i.raw_status,
                     "type": i.iface_type,
+                    "vdom": i.vdom,
                 }
                 for i in self.interfaces
             ],
