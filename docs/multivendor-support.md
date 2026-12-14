@@ -65,3 +65,7 @@ Linux neighbor discovery and secure live recursive collection remain incomplete.
 An offline candidate path walk now reports scoped routing candidates, modeled
 loops, explicit Linux discard-route observations, and insufficient evidence.
 The caller selects tables; this is not a cross-vendor forwarding simulator.
+
+The candidate diagnosis layer adds deterministic, scoped findings and read-only
+review guidance for the first modeled stopping condition. It does not claim an
+actual root cause or aggregate independent Linux firewall checks into a live path.

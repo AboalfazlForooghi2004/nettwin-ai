@@ -3,6 +3,7 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
+from nettwin.collect.candidate_diagnosis import diagnose_candidate
 from nettwin.collect.candidate_path import TableSelection, trace_candidate
 from nettwin.collect.evidence import EvidenceEnvelope, EvidenceSection, EvidenceStatus, from_linux
 from nettwin.collect.scoped_topology import NeighborBinding, ScopedIdentity
@@ -155,3 +156,73 @@ def test_linux_explicit_discard_route(route_type):
     )
     assert result.status == "explicit_discard_route"
     assert result.steps[0].route.table == "200"
+
+
+def diagnose(devices, *, selections=None, max_hops=16):
+    return diagnose_candidate(
+        devices, [binding("r1", "fw1"), binding("fw1", "r1")],
+        [selection("r1"), selection("fw1")] if selections is None else selections,
+        start=identity("r1"), destination=DST, evaluated_at=NOW, max_age=AGE, max_hops=max_hops,
+    )
+
+
+def test_diagnosis_loop_references_are_attributed_to_each_owner():
+    report = diagnose(pair())
+    finding = report.findings[0]
+    assert finding.code == "CANDIDATE_ROUTING_LOOP"
+    assert finding.kind == "candidate_blocker"
+    assert finding.step_indices == (0, 1, 2)
+    assert {ref.device.device_id for ref in finding.evidence if ref.role == "route"} == {"r1", "fw1"}
+    peer_addresses = [ref for ref in finding.evidence if ref.role == "address"]
+    assert {(ref.step_index, ref.device.device_id) for ref in peer_addresses} == {(0, "fw1"), (1, "r1")}
+
+
+def test_diagnosis_missing_route_is_evidence_gap():
+    devices = pair()
+    devices[0].source_payload["routes"] = []
+    finding = diagnose(devices).findings[0]
+    assert finding.code == "NO_OBSERVED_ROUTE"
+    assert finding.kind == "evidence_gap"
+    assert finding.evidence == ()
+
+
+def test_diagnosis_stale_route_requests_recollection():
+    devices = pair()
+    devices[0].sections["show ip route"] = EvidenceSection(
+        status=EvidenceStatus.OBSERVED, observed_at=NOW - AGE - AGE,
+    )
+    finding = diagnose(devices).findings[0]
+    assert finding.code == "ROUTE_EVIDENCE_NOT_FRESH"
+    assert finding.kind == "evidence_gap"
+
+
+def test_diagnosis_destination_is_observation_only():
+    devices = pair()
+    devices[1].source_payload["interfaces"].append({"name": "p2", "ip_addresses": [f"{DST}/32"]})
+    finding = diagnose(devices).findings[0]
+    assert finding.code == "DESTINATION_ADDRESS_OBSERVED"
+    assert finding.kind == "observation"
+    assert finding.evidence[0].device.device_id == "fw1"
+
+
+def test_diagnosis_hop_limit_is_not_a_network_failure():
+    finding = diagnose(pair(), max_hops=1).findings[0]
+    assert finding.kind == "analysis_limit"
+    assert finding.code == "ANALYSIS_HOP_LIMIT"
+
+
+def test_diagnosis_missing_table_requests_explicit_context():
+    finding = diagnose(pair(), selections=[]).findings[0]
+    assert finding.code == "ROUTING_CONTEXT_REQUIRED"
+    assert finding.kind == "evidence_gap"
+
+
+def test_diagnosis_ambiguous_route_retains_route_reference():
+    devices = pair()
+    devices[0].source_payload["routes"][0]["next_hops"].append(
+        {"next_hop": "192.0.2.3", "outgoing_interface": "p2"},
+    )
+    finding = diagnose(devices).findings[0]
+    assert finding.kind == "evidence_gap"
+    assert finding.code == "AMBIGUOUS_ROUTE_SELECTION"
+    assert finding.evidence[0].reference.pointer == "/routes/0"

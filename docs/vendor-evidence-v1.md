@@ -75,3 +75,13 @@ per-command timestamps and explicit table labels and therefore cannot drive a
 live-quality candidate walk without further provenance work. Synthetic tests
 supply those fields explicitly. Linux lacks supported adjacency collection.
 Policy rules, NAT, firewall, ECMP selection and FIB installation remain separate.
+
+## Candidate diagnosis (offline)
+
+`diagnose_candidate` recomputes the candidate walk and maps the first stopping
+condition to a typed finding with deterministic guidance. Findings distinguish
+candidate blockers, evidence gaps, observations and analysis limits. Native row
+pointers include their owning device/scope and path-step index, including peer
+address evidence. A modeled loop retains the repeated segment. No observed
+route, missing data or a hop bound is not a confirmed network failure. The
+report is local-only; it is not an exhaustive RCA or a live forwarding verdict.
