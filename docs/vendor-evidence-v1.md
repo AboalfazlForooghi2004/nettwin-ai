@@ -107,3 +107,11 @@ establish parser completeness or a routing table identifier. Existing route
 rows are unchanged. Direct dispatch rejects control characters and sends only
 canonical allowlisted commands. The shared vendor validator rejects control
 characters as well. Live nested SSH remains disabled.
+
+## What-if link outage
+
+`compare_link_failure` requires an explicitly selected reciprocal fresh
+adjacency and compares the candidate walk with a bidirectional hypothetical
+outage. It preserves all observations, keeps the route table fixed and stops
+at the affected edge with `hypothetical_link_unavailable`. This is an analysis
+limit under a scenario assumption, not observed failure or predicted convergence.

@@ -21,6 +21,7 @@ from nettwin.collect.scoped_topology import (
 PathStatus = Literal[
     "destination_observed", "candidate_loop", "explicit_discard_route",
     "no_observed_route", "ambiguous_route", "insufficient_evidence", "hop_limit",
+    "hypothetical_link_unavailable",
 ]
 
 
@@ -30,6 +31,14 @@ class TableSelection(BaseModel):
     model_config = ConfigDict(frozen=True)
     device: ScopedIdentity
     table: str = Field(min_length=1)
+
+
+class LinkFailure(BaseModel):
+    """Counterfactual outage of one explicitly identified reciprocal adjacency."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+    a: Port
+    b: Port
 
 
 class PathStep(BaseModel):
@@ -80,6 +89,7 @@ def trace_candidate(
     envelopes: list[EvidenceEnvelope], bindings: list[NeighborBinding],
     selections: list[TableSelection], *, start: ScopedIdentity, destination: str,
     evaluated_at: datetime, max_age: timedelta, max_hops: int = 16,
+    link_failure: LinkFailure | None = None,
 ) -> CandidatePath:
     """Walk a single unambiguous modeled next hop; never return reachable/unreachable."""
     dst = ip_address(destination)
@@ -89,6 +99,14 @@ def trace_candidate(
     topology = build_scoped_topology(
         envelopes, bindings, evaluated_at=evaluated_at, max_age=max_age,
     )
+    if link_failure is not None:
+        matching_edges = [
+            edge for edge in topology.adjacencies
+            if (edge.a == link_failure.a and edge.b == link_failure.b)
+            or (edge.a == link_failure.b and edge.b == link_failure.a)
+        ]
+        if len(matching_edges) != 1 or matching_edges[0].status != "reciprocal_fresh":
+            raise ValueError("link failure requires one reciprocal fresh adjacency")
     inventory = {(d.facts.device_id, d.facts.scope_id): d for d in twin.devices}
     native = {(e.device_id, e.scope_id): e for e in envelopes}
     tables = {}
@@ -111,7 +129,8 @@ def trace_candidate(
             "firewall, NAT, neighbor cache, link liveness and reverse path are not evaluated",
             "fresh evidence does not establish atomicity, parser completeness or actual delivery",
             "a candidate loop or discard observation is not a verified live packet outcome",
-        ))
+        ) + (("hypothetical link outage is an assumption, not an observed state",)
+             if link_failure is not None else ()))
 
     for _ in range(max_hops):
         key = _key(current)
@@ -206,6 +225,15 @@ def trace_candidate(
         if len(addresses) != 1:
             return stop("next_hop_not_uniquely_observed_on_peer_port", route=route,
                         neighbor_evidence=edge.claims)
+        if link_failure is not None and (
+            (port == link_failure.a and peer == link_failure.b)
+            or (port == link_failure.b and peer == link_failure.a)
+        ):
+            return stop(
+                "hypothetical_link_unavailable", "hypothetical_link_unavailable",
+                route=route, peer=peer, neighbor_evidence=edge.claims,
+                address_evidence=(addresses[0].evidence,),
+            )
         steps.append(PathStep(
             device=current, table=table, route=route, peer=peer,
             neighbor_evidence=edge.claims, address_evidence=(addresses[0].evidence,),

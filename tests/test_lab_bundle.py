@@ -60,3 +60,23 @@ def test_bundle_rejects_naive_time(tmp_path):
     path.write_text(json.dumps(payload))
     with pytest.raises(ValueError):
         load_bundle(path)
+
+
+def test_link_outage_cli(capsys):
+    path = EXAMPLE.with_name("multivendor-link-outage.json")
+    original = path.read_bytes()
+    assert main(["candidate-what-if", str(path)]) == 0
+    report = json.loads(capsys.readouterr().out)
+    assert report["before"]["path"]["status"] == "candidate_loop"
+    assert report["hypothetical_after"]["path"]["status"] == "hypothetical_link_unavailable"
+    assert path.read_bytes() == original
+
+
+def test_what_if_rejects_multiple_changes(tmp_path, capsys):
+    payload = json.loads(EXAMPLE.read_text())
+    outage = json.loads(EXAMPLE.with_name("multivendor-link-outage.json").read_text())
+    payload["link_failure"] = outage["link_failure"]
+    path = tmp_path / "multiple.json"
+    path.write_text(json.dumps(payload))
+    assert main(["candidate-what-if", str(path)]) == 1
+    assert "Invalid" in capsys.readouterr().err

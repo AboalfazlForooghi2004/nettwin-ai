@@ -4,10 +4,15 @@ from datetime import UTC, datetime, timedelta
 import pytest
 
 from nettwin.collect.candidate_diagnosis import diagnose_candidate
-from nettwin.collect.candidate_path import TableSelection, trace_candidate
+from nettwin.collect.candidate_path import LinkFailure, TableSelection, trace_candidate
 from nettwin.collect.evidence import EvidenceEnvelope, EvidenceSection, EvidenceStatus, from_linux
 from nettwin.collect.scoped_topology import NeighborBinding, ScopedIdentity
-from nettwin.collect.what_if import RouteRemoval, compare_route_removal, remove_route_copy
+from nettwin.collect.what_if import (
+    RouteRemoval,
+    compare_link_failure,
+    compare_route_removal,
+    remove_route_copy,
+)
 
 NOW = datetime(2026, 12, 14, tzinfo=UTC)
 AGE = timedelta(seconds=60)
@@ -294,3 +299,55 @@ def test_what_if_linux_native_pointer():
     assert removed.table == "200"
     assert copies[0].source_payload["sections"]["routes_v4"]["data"] == []
     assert len(envelope.source_payload["sections"]["routes_v4"]["data"]) == 1
+
+
+def outage(a="r1", b="fw1", port="p1"):
+    return LinkFailure(
+        a={"device": identity(a), "interface": port},
+        b={"device": identity(b), "interface": "p1"},
+    )
+
+
+def compare_outage(devices, change, start="r1"):
+    return compare_link_failure(
+        devices, [binding("r1", "fw1"), binding("fw1", "r1")],
+        [selection("r1"), selection("fw1")], change,
+        start=identity(start), destination=DST, evaluated_at=NOW, max_age=AGE,
+    )
+
+
+@pytest.mark.parametrize("start", ["r1", "fw1"])
+def test_hypothetical_link_failure_is_bidirectional_and_preserves_input(start):
+    devices = pair()
+    original = [item.model_dump_json() for item in devices]
+    report = compare_outage(devices, outage(), start=start)
+    assert report.before.path.status == "candidate_loop"
+    assert report.hypothetical_after.path.status == "hypothetical_link_unavailable"
+    finding = report.hypothetical_after.findings[0]
+    assert finding.code == "HYPOTHETICAL_LINK_UNAVAILABLE"
+    assert finding.kind == "analysis_limit"
+    assert {ref.device.device_id for ref in finding.evidence} == {"r1", "fw1"}
+    assert report.status_changed and report.modeled_path_changed
+    assert [item.model_dump_json() for item in devices] == original
+
+
+def test_hypothetical_link_failure_rejects_unknown_port():
+    with pytest.raises(ValueError, match="reciprocal fresh adjacency"):
+        compare_outage(pair(), outage(port="unknown"))
+
+
+def test_hypothetical_link_failure_rejects_stale_adjacency():
+    devices = pair()
+    devices[0].sections["show cdp neighbors"] = EvidenceSection(
+        status=EvidenceStatus.OBSERVED, observed_at=NOW - AGE - AGE,
+    )
+    with pytest.raises(ValueError, match="reciprocal fresh adjacency"):
+        compare_outage(devices, outage())
+
+
+def test_hypothetical_link_failure_unused_edge_does_not_change_path():
+    devices = pair()
+    devices[0].source_payload["routes"] = []
+    report = compare_outage(devices, outage())
+    assert report.hypothetical_after.path.status == "no_observed_route"
+    assert not report.status_changed and not report.modeled_path_changed

@@ -1,4 +1,4 @@
-"""Local counterfactual route removal; never modifies devices or original evidence."""
+"""Local counterfactual changes; never modify devices or original evidence."""
 from __future__ import annotations
 
 from datetime import datetime, timedelta
@@ -6,7 +6,7 @@ from datetime import datetime, timedelta
 from pydantic import BaseModel, ConfigDict
 
 from nettwin.collect.candidate_diagnosis import CandidateDiagnosis, diagnose_candidate
-from nettwin.collect.candidate_path import TableSelection
+from nettwin.collect.candidate_path import LinkFailure, TableSelection
 from nettwin.collect.evidence import EvidenceEnvelope
 from nettwin.collect.normalized_facts import EvidenceRef, RouteFact, normalize_facts
 from nettwin.collect.scoped_topology import NeighborBinding, ScopedIdentity
@@ -100,5 +100,43 @@ def compare_route_removal(
             "timestamps are inherited from baseline and do not attest a hypothetical capture",
             "only one route row is removed; protocol convergence, policy, NAT and firewall are not simulated",
             "no improvement, regression or delivery guarantee follows from a status change alone",
+        ),
+    )
+
+
+class LinkFailureResult(BaseModel):
+    model_config = ConfigDict(frozen=True)
+    change: LinkFailure
+    before: CandidateDiagnosis
+    hypothetical_after: CandidateDiagnosis
+    status_changed: bool
+    modeled_path_changed: bool
+    limitations: tuple[str, ...]
+
+
+def compare_link_failure(
+    envelopes: list[EvidenceEnvelope], bindings: list[NeighborBinding],
+    selections: list[TableSelection], change: LinkFailure, *,
+    start: ScopedIdentity, destination: str, evaluated_at: datetime,
+    max_age: timedelta, max_hops: int = 16,
+) -> LinkFailureResult:
+    """Apply a bidirectional outage assumption without changing any evidence."""
+    options = dict(
+        start=start, destination=destination, evaluated_at=evaluated_at,
+        max_age=max_age, max_hops=max_hops,
+    )
+    before = diagnose_candidate(envelopes, bindings, selections, **options)
+    after = diagnose_candidate(
+        envelopes, bindings, selections, link_failure=change, **options,
+    )
+    return LinkFailureResult(
+        change=change, before=before, hypothetical_after=after,
+        status_changed=before.path.status != after.path.status,
+        modeled_path_changed=before.path.steps != after.path.steps,
+        limitations=(
+            "the outage is hypothetical and applies to both directions of one adjacency",
+            "baseline observations are unchanged and do not establish link failure",
+            "the route table is held fixed; alternate route selection and convergence are not simulated",
+            "no observed delivery or outage is inferred",
         ),
     )

@@ -15,6 +15,7 @@ python -m ruff check .
 python -m pytest tests/test_candidate_path.py tests/test_lab_bundle.py
 nettwin candidate-diagnose examples/multivendor-lab.json
 nettwin candidate-what-if examples/multivendor-lab.json
+nettwin candidate-what-if examples/multivendor-link-outage.json
 ```
 
 The example is synthetic, using documentation IP ranges and explicitly supplied
@@ -44,3 +45,8 @@ store securely and redact before sharing. Only use trusted local bundles.
 
 Full forwarding, PBR/NAT/firewall composition, and protocol convergence are
 outside the current multi-vendor candidate model.
+
+The second what-if example assumes a bidirectional outage of the selected
+reciprocal adjacency. Expected after status: `hypothetical_link_unavailable`.
+This holds the route table fixed and does not model failover or convergence.
+Supply exactly one change per bundle. Baseline evidence is never overwritten.

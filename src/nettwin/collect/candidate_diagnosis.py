@@ -6,7 +6,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict
 
-from nettwin.collect.candidate_path import CandidatePath, TableSelection, trace_candidate
+from nettwin.collect.candidate_path import CandidatePath, LinkFailure, TableSelection, trace_candidate
 from nettwin.collect.evidence import EvidenceEnvelope
 from nettwin.collect.normalized_facts import EvidenceRef
 from nettwin.collect.scoped_topology import NeighborBinding, ScopedIdentity
@@ -47,6 +47,11 @@ class CandidateDiagnosis(BaseModel):
 
 # All explanations and recommendations are fixed, not generated from CLI text.
 _STATUS_GUIDANCE: dict[str, tuple[str, FindingKind, str, str]] = {
+    "hypothetical_link_unavailable": (
+        "HYPOTHETICAL_LINK_UNAVAILABLE", "analysis_limit",
+        "The candidate walk encounters the explicitly assumed link outage; no live failure was observed.",
+        "Review alternate routes and validate control-plane convergence separately.",
+    ),
     "candidate_loop": (
         "CANDIDATE_ROUTING_LOOP", "candidate_blocker",
         "The modeled walk revisited a scoped device and selected table.",
@@ -150,11 +155,12 @@ def diagnose_candidate(
     envelopes: list[EvidenceEnvelope], bindings: list[NeighborBinding],
     selections: list[TableSelection], *, start: ScopedIdentity, destination: str,
     evaluated_at: datetime, max_age: timedelta, max_hops: int = 16,
+    link_failure: LinkFailure | None = None,
 ) -> CandidateDiagnosis:
     """Generate a deterministic finding from a freshly computed candidate walk."""
     path = trace_candidate(
         envelopes, bindings, selections, start=start, destination=destination,
-        evaluated_at=evaluated_at, max_age=max_age, max_hops=max_hops,
+        evaluated_at=evaluated_at, max_age=max_age, max_hops=max_hops, link_failure=link_failure,
     )
     last = path.steps[-1]
     indices = (len(path.steps) - 1,)

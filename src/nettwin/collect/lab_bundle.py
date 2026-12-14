@@ -8,10 +8,16 @@ from typing import Literal
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
 
 from nettwin.collect.candidate_diagnosis import CandidateDiagnosis, diagnose_candidate
-from nettwin.collect.candidate_path import TableSelection
+from nettwin.collect.candidate_path import LinkFailure, TableSelection
 from nettwin.collect.evidence import EvidenceEnvelope
 from nettwin.collect.scoped_topology import NeighborBinding, ScopedIdentity
-from nettwin.collect.what_if import RouteRemoval, WhatIfResult, compare_route_removal
+from nettwin.collect.what_if import (
+    LinkFailureResult,
+    RouteRemoval,
+    WhatIfResult,
+    compare_link_failure,
+    compare_route_removal,
+)
 
 MAX_BUNDLE_BYTES = 8 * 1024 * 1024
 
@@ -30,6 +36,7 @@ class LabBundle(BaseModel):
     max_age_seconds: int = Field(ge=0, le=86400)
     max_hops: int = Field(default=16, ge=1, le=64)
     removal: RouteRemoval | None = None
+    link_failure: LinkFailure | None = None
 
 
 def load_bundle(path: Path) -> LabBundle:
@@ -45,15 +52,19 @@ def load_bundle(path: Path) -> LabBundle:
 
 def analyze_bundle(
     bundle: LabBundle, *, what_if: bool = False,
-) -> CandidateDiagnosis | WhatIfResult:
+) -> CandidateDiagnosis | WhatIfResult | LinkFailureResult:
     options = dict(
         start=bundle.start, destination=bundle.destination,
         evaluated_at=bundle.evaluated_at,
         max_age=timedelta(seconds=bundle.max_age_seconds), max_hops=bundle.max_hops,
     )
     if what_if:
-        if bundle.removal is None:
-            raise ValueError("what-if requires an explicit route removal")
+        if (bundle.removal is None) == (bundle.link_failure is None):
+            raise ValueError("what-if requires exactly one explicit change")
+        if bundle.link_failure is not None:
+            return compare_link_failure(
+                bundle.envelopes, bundle.bindings, bundle.selections, bundle.link_failure, **options,
+            )
         return compare_route_removal(
             bundle.envelopes, bundle.bindings, bundle.selections, bundle.removal, **options,
         )
