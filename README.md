@@ -182,3 +182,9 @@ Python package version `0.2.0b2` corresponds to Git tag `v0.2.0-beta.2`.
 Download the wheel and SHA-256 checksum from GitHub Releases after successful
 publication. No PyPI upload is configured. Live Cloudflare inference is
 optional and tracked separately from deterministic Linux beta validation.
+
+### Experimental multi-vendor offline lab
+
+See [local lab instructions](docs/local-multivendor-lab.md) for the synthetic
+candidate diagnosis and route-removal comparison. These commands do not connect
+to devices or use external AI. Live lab acceptance remains pending.

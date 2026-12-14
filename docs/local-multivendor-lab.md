@@ -1,0 +1,46 @@
+# Local multi-vendor lab candidate
+
+Status: experimental branch, not a public release or production-ready tool.
+Use Python 3.12 or 3.13 on an isolated local workstation.
+
+## Offline first
+
+From the repository checkout of the integration branch:
+
+```bash
+python3.12 -m venv .venv
+source .venv/bin/activate
+python -m pip install -e '.[dev,collect,progress]'
+python -m ruff check .
+python -m pytest tests/test_candidate_path.py tests/test_lab_bundle.py
+nettwin candidate-diagnose examples/multivendor-lab.json
+nettwin candidate-what-if examples/multivendor-lab.json
+```
+
+The example is synthetic, using documentation IP ranges and explicitly supplied
+table and time metadata. Expected status: candidate_loop; after hypothetical
+route removal: no_observed_route. Neither indicates actual delivery or loss.
+The evaluation time is deliberately fixed for replay, not the current time.
+Both commands are local-only; no SSH, API key, AI inference or network writes.
+Exit 0 means report generated, not reachability or a safe change. Exit 1 means
+invalid or unsupported input. Reports may contain sensitive network metadata;
+store securely and redact before sharing. Only use trusted local bundles.
+
+## Lab acceptance gates before live use
+
+- Verify clean CI and installed-wheel offline demo.
+- Test Linux isolated namespace snapshot, route, nftables and PBR with expected
+  results. Keep evidence private and record collection timestamps.
+- Use an authorized Cisco IOS and FortiGate virtual lab. Obtain host keys through
+  a trusted channel, install verified known_hosts records, and use read-only
+  accounts. Verify direct SSH rejects unknown and mismatched keys.
+- Live nested SSH stays disabled. FortiOS command-record input is offline only;
+  do not interpret it as a live collector. Legacy IOS command timestamps and
+  table provenance must be completed before live candidate path acceptance.
+- Capture fixture cases for normal route, missing evidence, loop, discard,
+  one-sided adjacency and stale state. Compare modeled findings with independent
+  device diagnostics and controlled traffic observations.
+- Do not use production credentials or modify production infrastructure.
+
+Full forwarding, PBR/NAT/firewall composition, and protocol convergence are
+outside the current multi-vendor candidate model.

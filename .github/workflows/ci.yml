@@ -19,8 +19,8 @@ jobs:
         with:
           python-version: ${{ matrix.python-version }}
       - run: python -m pip install -e '.[dev,collect,progress]'
-      - run: python -m pytest
       - run: python -m ruff check .
+      - run: python -m pytest
       - run: python scripts/linux_beta_demo.py
       - run: python scripts/lab_demo.py --no-llm
       - run: python scripts/discover_recursive.py --seed 192.0.2.1 --dry-run --no-progress
@@ -63,4 +63,7 @@ jobs:
           cd /tmp
           /tmp/nettwin-wheel/bin/nettwin --version
           /tmp/nettwin-wheel/bin/nettwin --help
+          /tmp/nettwin-wheel/bin/nettwin candidate-diagnose "$GITHUB_WORKSPACE/examples/multivendor-lab.json" > /tmp/diagnosis.json
+          /tmp/nettwin-wheel/bin/nettwin candidate-what-if "$GITHUB_WORKSPACE/examples/multivendor-lab.json" > /tmp/what-if.json
+          /tmp/nettwin-wheel/bin/python -c 'import json; assert json.load(open("/tmp/diagnosis.json"))["path"]["status"] == "candidate_loop"; assert json.load(open("/tmp/what-if.json"))["hypothetical_after"]["path"]["status"] == "no_observed_route"'
           /tmp/nettwin-wheel/bin/python "$GITHUB_WORKSPACE/scripts/wheel_mcp_smoke.py"

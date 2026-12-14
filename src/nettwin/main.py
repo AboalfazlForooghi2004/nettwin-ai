@@ -68,9 +68,24 @@ def main(argv: list[str] | None = None) -> int:
     diagnosis.add_argument("--explain", action="store_true", help="Send allowlisted diagnostic codes to Cloudflare AI")
     diagnosis.add_argument("--language", choices=["en", "fa"], default="en")
     diagnosis.add_argument("--expected-return-oif", help="Compare return lookup to an explicitly expected interface")
+    candidate = commands.add_parser("candidate-diagnose", help="Analyze a local multi-vendor evidence bundle")
+    candidate.add_argument("bundle", type=Path)
+    scenario = commands.add_parser("candidate-what-if", help="Compare one hypothetical route removal")
+    scenario.add_argument("bundle", type=Path)
     args = parser.parse_args(argv)
     if args.command is None:
         print(f"NetTwin AI v{__version__} — startup OK")
+        return 0
+    if args.command in {"candidate-diagnose", "candidate-what-if"}:
+        from nettwin.collect.lab_bundle import analyze_bundle, load_bundle
+
+        try:
+            bundle = load_bundle(args.bundle)
+            report = analyze_bundle(bundle, what_if=args.command == "candidate-what-if")
+        except (OSError, ValueError):
+            print("Invalid or unsupported local evidence bundle.", file=sys.stderr)
+            return 1
+        print(report.model_dump_json(indent=2))
         return 0
     if args.command == "diff":
         try:

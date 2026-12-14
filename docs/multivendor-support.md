@@ -73,3 +73,5 @@ actual root cause or aggregate independent Linux firewall checks into a live pat
 The offline what-if layer compares baseline and hypothetical removal of a single
 observed route row. It does not simulate control-plane convergence or device
 configuration changes.
+
+Local offline CLI and synthetic replay instructions: [local lab candidate](local-multivendor-lab.md).
