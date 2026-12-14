@@ -1,8 +1,8 @@
 """Versioned, offline evidence adapters; never infer reachability or device identity."""
 from __future__ import annotations
 
-from collections import Counter
 import re
+from collections import Counter
 from copy import deepcopy
 from dataclasses import asdict
 from datetime import datetime

@@ -72,10 +72,42 @@ def main(argv: list[str] | None = None) -> int:
     candidate.add_argument("bundle", type=Path)
     scenario = commands.add_parser("candidate-what-if", help="Compare one hypothetical route, link or next-hop change")
     scenario.add_argument("bundle", type=Path)
+    fortios = commands.add_parser("collect-fortios", help="Experimental authorized-lab direct SSH exec")
+    fortios.add_argument("--host", required=True)
+    fortios.add_argument("--port", type=int, default=22)
+    fortios.add_argument("--device-id", required=True)
+    fortios.add_argument("--scope-id", required=True)
+    fortios.add_argument("--authorized-lab", action="store_true", required=True)
+    fortios.add_argument("-o", "--output", type=Path, required=True)
     args = parser.parse_args(argv)
     if args.command is None:
         print(f"NetTwin AI v{__version__} — startup OK")
         return 0
+    if args.command == "collect-fortios":
+        from nettwin.collect.evidence import EvidenceStatus
+        from nettwin.collect.fortios_direct import collect_fortios_direct
+        from nettwin.collect.vendor import FORTIGATE_OPTIONAL_COMMANDS
+
+        try:
+            if args.output.exists() or args.output.is_symlink():
+                raise ValueError("Output already exists.")
+            evidence = collect_fortios_direct(
+                host=args.host, port=args.port, device_id=args.device_id, scope_id=args.scope_id,
+                username=os.environ.get("NETTWIN_DEVICE_USERNAME", ""),
+                password=os.environ.get("NETTWIN_DEVICE_PASSWORD", ""),
+            )
+            fd = os.open(args.output, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+            with os.fdopen(fd, "w", encoding="utf-8") as handle:
+                handle.write(evidence.model_dump_json(indent=2) + "\n")
+        except (OSError, ValueError):
+            print("FortiOS collection or output failed; check authorized lab access.", file=sys.stderr)
+            return 1
+        print("Local FortiOS evidence saved.")
+        return 2 if any(
+            section.status != EvidenceStatus.OBSERVED
+            for name, section in evidence.sections.items()
+            if name not in FORTIGATE_OPTIONAL_COMMANDS
+        ) else 0
     if args.command in {"candidate-diagnose", "candidate-what-if"}:
         from nettwin.collect.lab_bundle import analyze_bundle, load_bundle
 

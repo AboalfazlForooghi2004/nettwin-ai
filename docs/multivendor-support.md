@@ -75,3 +75,8 @@ observed route row. It does not simulate control-plane convergence or device
 configuration changes.
 
 Local offline CLI and synthetic replay instructions: [local lab candidate](local-multivendor-lab.md).
+
+An experimental direct FortiGate SSH exec collector is available for authorized
+isolated labs. It uses strict known-host verification, a fixed get-command list,
+and no interactive/configuration fallback. Live device compatibility remains
+unverified. See [local lab instructions](local-multivendor-lab.md).

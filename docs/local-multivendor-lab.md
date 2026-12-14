@@ -35,8 +35,8 @@ store securely and redact before sharing. Only use trusted local bundles.
 - Use an authorized Cisco IOS and FortiGate virtual lab. Obtain host keys through
   a trusted channel, install verified known_hosts records, and use read-only
   accounts. Verify direct SSH rejects unknown and mismatched keys.
-- Live nested SSH stays disabled. FortiOS command-record input is offline only;
-  do not interpret it as a live collector. Direct IOS command timestamps are now recorded; explicit table provenance
+- Live nested SSH stays disabled. An experimental direct FortiOS SSH exec
+  collector is available; actual FortiGate exec support is not yet validated. Direct IOS command timestamps are now recorded; explicit table provenance
   and authorized live validation remain necessary before candidate path acceptance.
 - Capture fixture cases for normal route, missing evidence, loop, discard,
   one-sided adjacency and stale state. Compare modeled findings with independent
@@ -56,3 +56,23 @@ Expected after status: `insufficient_evidence` because the hypothetical gateway
 is not observed on the peer port. No route change is applied. Explicit Cisco
 single-table headers can now be preserved; unlabeled and multi-table outputs
 remain unknown. This is not general VRF collection support.
+
+## Experimental direct FortiOS capture
+
+Use only an authorized isolated lab and a device-side read-only account. Install
+independently verified host keys in the invoking user's known_hosts. Set the
+existing NETTWIN_DEVICE_USERNAME and NETTWIN_DEVICE_PASSWORD environment variables
+locally (never commit credentials). Run:
+
+```bash
+nettwin collect-fortios --authorized-lab --host 192.0.2.1 --device-id fw1 --scope-id root -o fw1-evidence.json
+```
+
+Replace the documentation address and scope with your lab values. The collector
+uses SSH exec without a PTY, a fixed get-command allowlist, and strict host-key
+verification. It does not enter configuration mode or change paging settings.
+If the platform does not support exec, it fails rather than falling back to an
+interactive shell. Output is local, exclusive, and mode 0600. Exit 2 means
+required evidence is incomplete; exit 0 does not certify parser completeness.
+Real FortiOS compatibility, identity trust and routing-context accuracy remain
+lab acceptance gates. Never use production credentials.
