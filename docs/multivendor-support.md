@@ -57,3 +57,7 @@ and optional timestamps. No live collector or forwarding analysis is implied.
 The offline digital twin inventory now combines scoped device facts and address
 observations, with explicit per-section freshness and address reuse reporting.
 It does not infer cross-device links, shared VRFs or packet reachability.
+
+The scoped adjacency model accepts explicit neighbor-name bindings and CDP/LLDP
+observations. Reciprocal, conflicting and unresolved evidence stay distinct.
+Linux neighbor discovery and secure live recursive collection remain incomplete.

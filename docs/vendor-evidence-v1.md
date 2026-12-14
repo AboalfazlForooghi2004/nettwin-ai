@@ -50,3 +50,14 @@ FortiOS VDOM labels are preserved when supplied by the parser. The model contain
 no inferred links or forwarding verdicts. Native envelopes must be retained for
 resolving evidence pointers. Missing timestamps remain unknown; no timestamp
 can establish that network state has not changed since collection.
+
+## Scoped adjacency evidence
+
+`build_scoped_topology` uses observed CDP/LLDP rows, exact interface names and
+explicit operator-provided neighbor bindings scoped to the observer. It reports
+reciprocal fresh, reciprocal with unverified time, one-sided, conflicting, and
+unresolved claims. A reciprocal fresh claim is not a physical or forwarding
+verification. Competing advertisements prevent promotion; missing scope bindings
+are unresolved. Legacy Cisco capture timestamps remain unknown. Linux does not
+yet collect neighbor-discovery protocol evidence. No IP or prefix is used to infer
+adjacency. The graph is local-only and does not implement packet-path analysis.
