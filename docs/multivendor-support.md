@@ -61,3 +61,7 @@ It does not infer cross-device links, shared VRFs or packet reachability.
 The scoped adjacency model accepts explicit neighbor-name bindings and CDP/LLDP
 observations. Reciprocal, conflicting and unresolved evidence stay distinct.
 Linux neighbor discovery and secure live recursive collection remain incomplete.
+
+An offline candidate path walk now reports scoped routing candidates, modeled
+loops, explicit Linux discard-route observations, and insufficient evidence.
+The caller selects tables; this is not a cross-vendor forwarding simulator.

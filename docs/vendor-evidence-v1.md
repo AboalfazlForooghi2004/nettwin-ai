@@ -61,3 +61,17 @@ verification. Competing advertisements prevent promotion; missing scope bindings
 are unresolved. Legacy Cisco capture timestamps remain unknown. Linux does not
 yet collect neighbor-discovery protocol evidence. No IP or prefix is used to infer
 adjacency. The graph is local-only and does not implement packet-path analysis.
+
+## Candidate path analysis (offline)
+
+`trace_candidate` walks a single candidate next hop under caller-selected tables.
+It requires fresh route/interface evidence, a unique longest observed prefix,
+a unique next hop, reciprocal fresh adjacency and a matching fresh peer-port
+address. It stops on ambiguity or insufficient evidence, recognizes repeated
+scoped device/table states, and reports explicit Linux discard route types.
+The output never establishes reachability, actual loss or live packet traversal.
+No observed route does not establish absence. Cisco legacy observations lack
+per-command timestamps and explicit table labels and therefore cannot drive a
+live-quality candidate walk without further provenance work. Synthetic tests
+supply those fields explicitly. Linux lacks supported adjacency collection.
+Policy rules, NAT, firewall, ECMP selection and FIB installation remain separate.

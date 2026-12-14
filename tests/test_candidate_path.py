@@ -1,0 +1,157 @@
+"""Synthetic modeled routes, with explicit limitations and no delivery claims."""
+from datetime import UTC, datetime, timedelta
+
+import pytest
+
+from nettwin.collect.candidate_path import TableSelection, trace_candidate
+from nettwin.collect.evidence import EvidenceEnvelope, EvidenceSection, EvidenceStatus, from_linux
+from nettwin.collect.scoped_topology import NeighborBinding, ScopedIdentity
+
+NOW = datetime(2026, 12, 14, tzinfo=UTC)
+AGE = timedelta(seconds=60)
+DST = "203.0.113.7"
+
+
+def identity(name):
+    return ScopedIdentity(device_id=name, scope_id="lab")
+
+
+def selection(name, table="0"):
+    return TableSelection(device=identity(name), table=table)
+
+
+def binding(a, b):
+    return NeighborBinding(observer=identity(a), reported_name=b, target=identity(b))
+
+
+def device(name, neighbor, address, next_hop, *, vendor="cisco_ios", timestamp=NOW):
+    # Synthetic normalized input: real legacy IOS observations do not yet
+    # carry explicit per-command timestamps or a table identifier.
+    if vendor == "cisco_ios":
+        iface, routes, neighbor_section = (
+            "show ip interface brief", "show ip route", "show cdp neighbors",
+        )
+        payload = {
+            "interfaces": [{"name": "p1", "ip_address": address}],
+            "routes": [{"prefix": "203.0.113.0/24", "vrf": "0", "protocol": "static",
+                        "next_hops": [{"next_hop": next_hop, "outgoing_interface": "p1"}]}],
+            "cdp_neighbors": [{"local_interface": "p1", "device_id": neighbor, "port_id": "p1"}],
+        }
+    else:
+        iface, routes, neighbor_section = (
+            "get system interface", "get router info routing-table all", "get system lldp neighbors",
+        )
+        payload = {
+            "interfaces": [{"name": "p1", "ip_addresses": [f"{address}/24"]}],
+            "routes": [{"prefix": "203.0.113.0/24", "vrf": "0", "protocol": "static",
+                        "next_hop": next_hop, "interface": "p1"}],
+            "lldp_neighbors": [{"local_interface": "p1", "remote_device": neighbor,
+                               "remote_interface": "p1"}],
+        }
+    return EvidenceEnvelope(
+        vendor=vendor, device_id=name, scope_id="lab",
+        sections={name: EvidenceSection(status=EvidenceStatus.OBSERVED, observed_at=timestamp)
+                  for name in (iface, routes, neighbor_section)},
+        source_payload=payload,
+    )
+
+
+def pair():
+    return [
+        device("r1", "fw1", "192.0.2.1", "192.0.2.2"),
+        device("fw1", "r1", "192.0.2.2", "192.0.2.1", vendor="fortigate_fortios"),
+    ]
+
+
+def run(devices, *, selections=None, max_hops=16):
+    return trace_candidate(
+        devices, [binding("r1", "fw1"), binding("fw1", "r1")],
+        [selection("r1"), selection("fw1")] if selections is None else selections,
+        start=identity("r1"), destination=DST, evaluated_at=NOW, max_age=AGE, max_hops=max_hops,
+    )
+
+
+def test_modeled_loop_preserves_both_hops():
+    result = run(pair())
+    assert result.status == "candidate_loop"
+    assert [s.device.device_id for s in result.steps] == ["r1", "fw1", "r1"]
+    assert len(result.steps[0].neighbor_evidence) == 2
+    assert result.steps[0].route.evidence.pointer == "/routes/0"
+
+
+def test_destination_observed_is_not_reachability():
+    devices = pair()
+    devices[1].source_payload["interfaces"].append({"name": "p2", "ip_addresses": [f"{DST}/32"]})
+    result = run(devices)
+    assert result.status == "destination_observed"
+    assert result.steps[-1].reason == "destination_address_observed_not_delivery"
+
+
+def test_longest_prefix_and_table_filter():
+    devices = pair()
+    devices[0].source_payload["routes"].extend([
+        {"prefix": "0.0.0.0/0", "vrf": "0", "next_hops": []},
+        {"prefix": f"{DST}/32", "vrf": "other", "next_hops": []},
+    ])
+    result = run(devices)
+    assert result.steps[0].route.prefix == "203.0.113.0/24"
+
+
+def test_ambiguous_ecmp_stops():
+    devices = pair()
+    devices[0].source_payload["routes"][0]["next_hops"].append(
+        {"next_hop": "192.0.2.3", "outgoing_interface": "p2"},
+    )
+    assert run(devices).status == "ambiguous_route"
+
+
+def test_matching_unknown_table_is_not_assumed():
+    devices = pair()
+    del devices[0].source_payload["routes"][0]["vrf"]
+    assert run(devices).steps[0].reason == "matching_route_has_unknown_table"
+
+
+def test_stale_route_cannot_drive_path():
+    devices = pair()
+    devices[0].sections["show ip route"] = EvidenceSection(
+        status=EvidenceStatus.OBSERVED, observed_at=NOW - AGE - AGE,
+    )
+    assert run(devices).steps[0].reason == "route_evidence_not_fresh"
+
+
+def test_unresolved_next_hop_is_not_blackhole():
+    devices = pair()
+    devices[0].source_payload["routes"][0]["next_hops"][0]["next_hop"] = "192.0.2.99"
+    result = run(devices)
+    assert result.status == "insufficient_evidence"
+    assert result.steps[0].reason == "next_hop_not_uniquely_observed_on_peer_port"
+
+
+def test_no_observed_route_is_not_unreachable():
+    devices = pair()
+    devices[0].source_payload["routes"] = []
+    assert run(devices).status == "no_observed_route"
+
+
+def test_explicit_table_and_hop_bound():
+    assert run(pair(), selections=[]).steps[0].reason == "no_explicit_table_selection"
+    assert run(pair(), max_hops=1).status == "hop_limit"
+    with pytest.raises(ValueError, match="positive"):
+        run(pair(), max_hops=0)
+
+
+@pytest.mark.parametrize("route_type", ["blackhole", "unreachable", "prohibit"])
+def test_linux_explicit_discard_route(route_type):
+    snapshot = {"schema_version": 1, "sections": {
+        "links": {"status": "ok", "collected_at": NOW.isoformat(), "data": []},
+        "routes_v4": {"status": "ok", "collected_at": NOW.isoformat(), "data": [
+            {"dst": "203.0.113.0/24", "table": 200, "type": route_type},
+        ]},
+    }}
+    envelope = from_linux(snapshot, device_id="linux", scope_id="lab")
+    result = trace_candidate(
+        [envelope], [], [selection("linux", "200")], start=identity("linux"),
+        destination=DST, evaluated_at=NOW, max_age=AGE,
+    )
+    assert result.status == "explicit_discard_route"
+    assert result.steps[0].route.table == "200"
