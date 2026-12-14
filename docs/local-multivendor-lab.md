@@ -76,3 +76,26 @@ interactive shell. Output is local, exclusive, and mode 0600. Exit 2 means
 required evidence is incomplete; exit 0 does not certify parser completeness.
 Real FortiOS compatibility, identity trust and routing-context accuracy remain
 lab acceptance gates. Never use production credentials.
+
+## Assemble collected evidence offline
+
+Convert a previously captured Linux snapshot with an explicit identity and scope:
+
+```bash
+nettwin evidence-linux linux-snapshot.json --device-id linux1 --scope-id ns-blue -o linux-evidence.json
+```
+
+Create a manifest containing the same analysis settings as the synthetic example
+but without `envelopes`. Specify every input evidence file on the command line;
+no JSON-supplied paths are followed. Choose real device/scope identifiers, table
+selections, neighbor bindings and an explicit timezone-aware evaluation time.
+
+```bash
+nettwin bundle-build manifest.json linux-evidence.json fw1-evidence.json -o lab-bundle.json
+nettwin candidate-diagnose lab-bundle.json
+```
+
+Output files are exclusive and private (0600). Combined input and output sizes
+are bounded; duplicate scopes and references to unknown collected scopes are
+rejected. Assembly does not attest device identity, freshness or connectivity.
+Cisco direct evidence export remains a separate integration task.

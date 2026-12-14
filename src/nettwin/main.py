@@ -79,13 +79,43 @@ def main(argv: list[str] | None = None) -> int:
     fortios.add_argument("--scope-id", required=True)
     fortios.add_argument("--authorized-lab", action="store_true", required=True)
     fortios.add_argument("-o", "--output", type=Path, required=True)
+    linux_import = commands.add_parser("evidence-linux", help="Convert a local Linux snapshot")
+    linux_import.add_argument("snapshot", type=Path)
+    linux_import.add_argument("--device-id", required=True)
+    linux_import.add_argument("--scope-id", required=True)
+    linux_import.add_argument("-o", "--output", type=Path, required=True)
+    assemble = commands.add_parser("bundle-build", help="Combine local evidence with explicit analysis settings")
+    assemble.add_argument("manifest", type=Path)
+    assemble.add_argument("evidence", type=Path, nargs="+")
+    assemble.add_argument("-o", "--output", type=Path, required=True)
     args = parser.parse_args(argv)
     if args.command is None:
         print(f"NetTwin AI v{__version__} — startup OK")
         return 0
+    if args.command in {"evidence-linux", "bundle-build"}:
+        from nettwin.collect.lab_bundle import (
+            assemble_bundle,
+            import_linux_snapshot,
+            write_local_model,
+        )
+
+        try:
+            if args.command == "evidence-linux":
+                model = import_linux_snapshot(
+                    args.snapshot, device_id=args.device_id, scope_id=args.scope_id,
+                )
+            else:
+                model = assemble_bundle(args.manifest, args.evidence)
+            write_local_model(args.output, model)
+        except (OSError, ValueError):
+            print("Local evidence import or bundle assembly failed.", file=sys.stderr)
+            return 1
+        print("Private local output saved.")
+        return 0
     if args.command == "collect-fortios":
         from nettwin.collect.evidence import EvidenceStatus
         from nettwin.collect.fortios_direct import collect_fortios_direct
+        from nettwin.collect.lab_bundle import write_local_model
         from nettwin.collect.vendor import FORTIGATE_OPTIONAL_COMMANDS
 
         try:
@@ -96,9 +126,7 @@ def main(argv: list[str] | None = None) -> int:
                 username=os.environ.get("NETTWIN_DEVICE_USERNAME", ""),
                 password=os.environ.get("NETTWIN_DEVICE_PASSWORD", ""),
             )
-            fd = os.open(args.output, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
-            with os.fdopen(fd, "w", encoding="utf-8") as handle:
-                handle.write(evidence.model_dump_json(indent=2) + "\n")
+            write_local_model(args.output, evidence)
         except (OSError, ValueError):
             print("FortiOS collection or output failed; check authorized lab access.", file=sys.stderr)
             return 1

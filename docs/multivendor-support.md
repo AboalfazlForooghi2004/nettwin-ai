@@ -80,3 +80,7 @@ An experimental direct FortiGate SSH exec collector is available for authorized
 isolated labs. It uses strict known-host verification, a fixed get-command list,
 and no interactive/configuration fallback. Live device compatibility remains
 unverified. See [local lab instructions](local-multivendor-lab.md).
+
+Offline assembly supports explicit local evidence inputs and a settings-only
+manifest (`bundle-build`), and native Linux snapshot import (`evidence-linux`).
+See the [local lab instructions](local-multivendor-lab.md).

@@ -88,3 +88,62 @@ def test_next_hop_cli(capsys):
     report = json.loads(capsys.readouterr().out)
     assert report["before"]["path"]["status"] == "candidate_loop"
     assert report["hypothetical_after"]["path"]["status"] == "insufficient_evidence"
+
+
+
+def test_bundle_build_replays_existing_synthetic_evidence(tmp_path, capsys):
+    payload = json.loads(EXAMPLE.read_text())
+    evidence_paths = []
+    for index, record in enumerate(payload.pop("envelopes")):
+        path = tmp_path / f"evidence-{index}.json"
+        path.write_text(json.dumps(record))
+        evidence_paths.append(str(path))
+    manifest = tmp_path / "manifest.json"
+    manifest.write_text(json.dumps(payload))
+    output = tmp_path / "bundle.json"
+    args = ["bundle-build", str(manifest), *evidence_paths, "-o", str(output)]
+    assert main(args) == 0
+    capsys.readouterr()
+    assert output.stat().st_mode & 0o777 == 0o600
+    original = output.read_bytes()
+    assert main(args) == 1
+    assert output.read_bytes() == original
+    capsys.readouterr()
+    assert main(["candidate-diagnose", str(output)]) == 0
+    assert json.loads(capsys.readouterr().out)["path"]["status"] == "candidate_loop"
+
+
+def test_bundle_build_rejects_duplicate_scope(tmp_path, capsys):
+    payload = json.loads(EXAMPLE.read_text())
+    record = payload.pop("envelopes")[0]
+    evidence = tmp_path / "evidence.json"
+    evidence.write_text(json.dumps(record))
+    manifest = tmp_path / "manifest.json"
+    manifest.write_text(json.dumps(payload))
+    output = tmp_path / "bundle.json"
+    assert main(["bundle-build", str(manifest), str(evidence), str(evidence), "-o", str(output)]) == 1
+    assert not output.exists()
+    assert "failed" in capsys.readouterr().err
+
+
+def test_bundle_build_rejects_embedded_evidence(tmp_path, capsys):
+    output = tmp_path / "bundle.json"
+    assert main(["bundle-build", str(EXAMPLE), str(EXAMPLE), "-o", str(output)]) == 1
+    assert not output.exists()
+    assert "failed" in capsys.readouterr().err
+
+
+def test_linux_import_preserves_snapshot_and_scope(tmp_path, capsys):
+    source = tmp_path / "linux.json"
+    snapshot = {"schema_version": 1, "sections": {"links": {"status": "ok", "data": []}}}
+    source.write_text(json.dumps(snapshot))
+    output = tmp_path / "evidence.json"
+    assert main(["evidence-linux", str(source), "--device-id", "linux",
+                 "--scope-id", "ns-blue", "-o", str(output)]) == 0
+    report = json.loads(output.read_text())
+    assert report["source_payload"] == snapshot
+    assert report["scope_id"] == "ns-blue"
+    assert report["sections"]["links"]["status"] == "observed"
+    assert output.stat().st_mode & 0o777 == 0o600
+    assert source.read_text() == json.dumps(snapshot)
+    capsys.readouterr()

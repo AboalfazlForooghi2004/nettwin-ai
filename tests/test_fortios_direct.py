@@ -4,7 +4,11 @@ from unittest.mock import Mock, patch
 import pytest
 
 from nettwin.collect.evidence import EvidenceStatus
-from nettwin.collect.fortios_direct import FortiosCollectionError, collect_fortios_direct, connect_direct
+from nettwin.collect.fortios_direct import (
+    FortiosCollectionError,
+    collect_fortios_direct,
+    connect_direct,
+)
 from nettwin.collect.vendor import FORTIGATE_COMMANDS
 
 IDENTITY = "Version: FortiGate-100F v7.4.4,build2662\n"
