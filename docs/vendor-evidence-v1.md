@@ -25,3 +25,16 @@ Next steps: capture FortiOS command outcomes and timestamps, define normalized
 interface and route facts with evidence references and explicit unknown state,
 then add offline cross-vendor validation. Secure live recursive SSH and
 authorized lab acceptance remain separate gates.
+
+## Explicit FortiOS command records and normalized facts
+
+`from_fortios_commands` accepts caller-recorded allowlisted outcomes and optional
+capture timestamps. Duplicate, failed and empty records are never parsed as
+successful data. The original parsed-only adapter stays conservative. This does
+not implement a live FortiOS collector.
+
+`normalize_facts` exposes observed interface names, conservative link state,
+route prefixes, explicit table/VRF values and reported next hops with JSON pointers
+into native evidence. It does not resolve routes, infer default VRFs, select an
+ECMP next hop, attest identity or establish reachability. Native data remains
+local and is authoritative for semantics omitted from the normalized facts.

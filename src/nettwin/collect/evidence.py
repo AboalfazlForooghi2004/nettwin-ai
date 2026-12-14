@@ -16,8 +16,9 @@ from nettwin.collect.fortios import (
     CMD_ROUTES,
     CMD_STATUS,
     FortiosObservations,
+    parse_observations,
 )
-from nettwin.collect.vendor import CISCO_IOS_COMMANDS
+from nettwin.collect.vendor import CISCO_IOS_COMMANDS, FORTIGATE_COMMANDS
 from nettwin.linux_snapshot import COMMANDS
 
 
@@ -139,4 +140,49 @@ def from_fortios(observations: FortiosObservations, *, device_id: str, scope_id:
         sections={name: EvidenceSection(status=EvidenceStatus.UNKNOWN)
                   for name in (CMD_STATUS, CMD_INTERFACE, CMD_ROUTES, CMD_LLDP)},
         source_payload=deepcopy(observations.to_dict()),
+    )
+
+
+class FortiosCommandRecord(BaseModel):
+    """Caller-supplied outcome and capture time; no network operation here."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+    command: str
+    status: Literal["ok", "error", "timeout", "unavailable"]
+    observed_at: AwareDatetime | None = None
+    output: str = ""
+
+
+def from_fortios_commands(
+    host: str, records: list[FortiosCommandRecord], *, device_id: str, scope_id: str,
+) -> EvidenceEnvelope:
+    """Parse only unique successful responses and retain per-command provenance."""
+    counts = Counter(record.command for record in records)
+    by_command = {record.command: record for record in records}
+    if set(by_command) - set(FORTIGATE_COMMANDS):
+        raise ValueError("unsupported FortiOS command evidence")
+    sections = {}
+    outputs = {}
+    for command in FORTIGATE_COMMANDS:
+        record = by_command.get(command)
+        if record is None:
+            sections[command] = EvidenceSection(status=EvidenceStatus.MISSING)
+            continue
+        if counts[command] != 1:
+            sections[command] = EvidenceSection(status=EvidenceStatus.UNKNOWN)
+            continue
+        if record.status != "ok":
+            status = EvidenceStatus.FAILED
+        elif not record.output.strip():
+            status = EvidenceStatus.UNKNOWN
+        else:
+            status = EvidenceStatus.OBSERVED
+            outputs[command] = record.output
+        sections[command] = EvidenceSection(status=status, observed_at=record.observed_at)
+    parsed = parse_observations(host, outputs)
+    payload = parsed.to_dict()
+    payload["command_records"] = [record.model_dump(mode="json") for record in records]
+    return EvidenceEnvelope(
+        vendor="fortigate_fortios", device_id=device_id, scope_id=scope_id,
+        sections=sections, source_payload=payload,
     )

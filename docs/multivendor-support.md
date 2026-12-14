@@ -49,3 +49,7 @@ Do not use production credentials or deploy the experimental collectors.
 The offline [versioned evidence envelope](vendor-evidence-v1.md) preserves native
 Linux, Cisco IOS and FortiOS evidence with explicit identity, scope and acquisition
 status. It does not yet normalize packet paths or certify live device support.
+
+The offline normalized fact model now links interface and route observations to
+native evidence rows. Explicit FortiOS command records preserve acquisition status
+and optional timestamps. No live collector or forwarding analysis is implied.
