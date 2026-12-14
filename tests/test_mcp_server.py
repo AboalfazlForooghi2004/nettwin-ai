@@ -643,4 +643,4 @@ def test_multivendor_synthetic_demo(healthy_server, scenario, status):
 def test_multivendor_demo_has_no_evidence_or_path_arguments(healthy_server):
     server, _ = healthy_server
     tool = next(item for item in list_tools(server) if item.name == "demo_multivendor")
-    assert set(tool.inputSchema["properties"]) == {"scenario"}
+    assert set(tool.input_schema["properties"]) == {"scenario"}

@@ -1,4 +1,5 @@
 """Mock-only Cisco evidence export and CLI acceptance."""
+from dataclasses import replace
 from unittest.mock import Mock
 
 import pytest
@@ -43,11 +44,11 @@ def test_cisco_export_explicit_scope():
 def test_cisco_export_rejects_untrusted_output(problem):
     obs = observations()
     if problem == "identity":
-        obs.commands[0].output = "Unknown device"
+        obs.commands[0] = replace(obs.commands[0], output="Unknown device")
     elif problem == "hostname":
         obs.device_id = "other"
     else:
-        obs.commands[1].output = "unit-test-secret"
+        obs.commands[1] = replace(obs.commands[1], output="unit-test-secret")
     with pytest.raises(CiscoExportError) as error:
         collect(obs)
     assert "unit-test-secret" not in str(error.value)
@@ -55,7 +56,7 @@ def test_cisco_export_rejects_untrusted_output(problem):
 
 def test_partial_evidence_is_not_complete():
     obs = observations()
-    obs.commands[2].status = "timeout"
+    obs.commands[2] = replace(obs.commands[2], status="timeout")
     assert not required_evidence_observed(collect(obs))
 
 
