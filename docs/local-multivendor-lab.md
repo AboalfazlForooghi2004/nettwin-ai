@@ -98,4 +98,46 @@ nettwin candidate-diagnose lab-bundle.json
 Output files are exclusive and private (0600). Combined input and output sizes
 are bounded; duplicate scopes and references to unknown collected scopes are
 rejected. Assembly does not attest device identity, freshness or connectivity.
-Cisco direct evidence export remains a separate integration task.
+Cisco direct evidence export is experimental; see below.
+
+## Experimental Cisco export
+
+Use the previously verified known_hosts file and a read-only account. The ID must
+match the lowercase hostname parsed from `show version`. This wrapper uses the
+existing Netmiko session (which may issue session-local terminal preparation
+commands); it is not an exec-only transport. Its fixed evidence commands are
+version, interface brief, route and CDP neighbor. Identity is checked before
+export, not before those read-only queries. No configuration deployment is
+supported. Actual SSH and CLI compatibility remain unverified.
+
+```bash
+nettwin collect-cisco --authorized-lab --host 192.0.2.2 --device-id r1 --scope-id lab -o r1-evidence.json
+```
+
+## MCP synthetic replay
+
+`demo_multivendor` accepts only `diagnosis` or `route_removal` and runs the
+packaged synthetic bundle. Real network evidence stays in the local CLI;
+this tool does not read arbitrary paths, accept evidence or open SSH.
+
+## Acceptance matrix
+
+| Gate | Expected result |
+| --- | --- |
+| Full CI on selected commit | Both Python versions, lint, namespace and wheel green |
+| Synthetic CLI diagnosis | candidate_loop |
+| Route removal | no_observed_route |
+| Link outage | hypothetical_link_unavailable |
+| Next hop replacement | insufficient_evidence |
+| Installed MCP demo | synthetic replay only |
+| Unknown or changed SSH key | rejected before authenticated collection |
+| Cisco identity mismatch | no evidence export |
+| FortiOS exec unsupported | safe failure, no interactive fallback |
+| Missing or stale evidence | no conclusive forwarding verdict |
+| Native route context unknown | no assumed default table |
+| Real forwarding verification | separate controlled lab measurements; not inferred from candidate reports |
+
+Record the exact commit, device versions, expected/observed results and any
+failure category. Do not copy raw credentials or production evidence into issue
+reports. Nested live SSH remains disabled and is excluded from this direct-only
+lab candidate; independent per-hop authentication remains a separate milestone.

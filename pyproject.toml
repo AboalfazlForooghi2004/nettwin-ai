@@ -43,7 +43,7 @@ nettwin-mcp = "nettwin.mcp_server.server:main"
 where = ["src"]
 
 [tool.setuptools.package-data]
-nettwin = ["fixtures/*.yaml"]
+nettwin = ["fixtures/*.yaml", "fixtures/*.json"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

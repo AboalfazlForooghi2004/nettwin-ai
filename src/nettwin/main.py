@@ -72,6 +72,13 @@ def main(argv: list[str] | None = None) -> int:
     candidate.add_argument("bundle", type=Path)
     scenario = commands.add_parser("candidate-what-if", help="Compare one hypothetical route, link or next-hop change")
     scenario.add_argument("bundle", type=Path)
+    cisco = commands.add_parser("collect-cisco", help="Experimental authorized-lab Cisco evidence export")
+    cisco.add_argument("--host", required=True)
+    cisco.add_argument("--port", type=int, default=22)
+    cisco.add_argument("--device-id", required=True)
+    cisco.add_argument("--scope-id", required=True)
+    cisco.add_argument("--authorized-lab", action="store_true", required=True)
+    cisco.add_argument("-o", "--output", type=Path, required=True)
     fortios = commands.add_parser("collect-fortios", help="Experimental authorized-lab direct SSH exec")
     fortios.add_argument("--host", required=True)
     fortios.add_argument("--port", type=int, default=22)
@@ -112,6 +119,24 @@ def main(argv: list[str] | None = None) -> int:
             return 1
         print("Private local output saved.")
         return 0
+    if args.command == "collect-cisco":
+        from nettwin.collect.cisco_export import collect_cisco_evidence, required_evidence_observed
+        from nettwin.collect.lab_bundle import write_local_model
+
+        try:
+            if args.output.exists() or args.output.is_symlink():
+                raise ValueError("Output already exists.")
+            evidence = collect_cisco_evidence(
+                host=args.host, port=args.port, device_id=args.device_id, scope_id=args.scope_id,
+                username=os.environ.get("NETTWIN_DEVICE_USERNAME", ""),
+                password=os.environ.get("NETTWIN_DEVICE_PASSWORD", ""),
+            )
+            write_local_model(args.output, evidence)
+        except (OSError, ValueError):
+            print("Cisco collection or output failed; check authorized lab access.", file=sys.stderr)
+            return 1
+        print("Private local Cisco evidence saved.")
+        return 0 if required_evidence_observed(evidence) else 2
     if args.command == "collect-fortios":
         from nettwin.collect.evidence import EvidenceStatus
         from nettwin.collect.fortios_direct import collect_fortios_direct
