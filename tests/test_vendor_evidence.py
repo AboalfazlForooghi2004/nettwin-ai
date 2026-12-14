@@ -88,3 +88,18 @@ def test_explicit_scope_and_identity_required():
         from_fortios(obs, device_id="fw2", scope_id="lab")
     with pytest.raises(ValueError, match="canonical"):
         from_fortios(obs, device_id="fw1", scope_id=" ")
+
+
+@pytest.mark.parametrize("start,end", [
+    (None, STAMP),
+    ("2026-01-01T00:00:00", STAMP),
+    ("2026-01-02T00:00:00+00:00", STAMP),
+])
+def test_cisco_invalid_capture_interval_remains_unknown(start, end):
+    obs = DeviceObservations(
+        host="192.0.2.1", device_id="r1", collected_at=STAMP, status="ok",
+        commands=[CommandResult("show version", "ok", "Cisco IOS Software",
+                                started_at=start, finished_at=end)],
+    )
+    evidence = from_cisco(obs, device_id="r1", scope_id="lab")
+    assert evidence.sections["show version"].observed_at is None

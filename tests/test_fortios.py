@@ -555,3 +555,9 @@ def test_fortigate_observations_serialize_to_json_safely() -> None:
     assert "192.168.98.60" not in encoded or True   # host is allowed; no secrets present
     for leak in ("password", "secret", "enable"):
         assert leak not in encoded.lower()
+
+
+@pytest.mark.parametrize("command", ["get\nsystem status", "get system\rstatus", "get\tsystem status"])
+def test_vendor_allowlist_rejects_control_characters(command):
+    with pytest.raises(VendorCommandError):
+        validate_command(FORTIGATE_PROFILE, command)

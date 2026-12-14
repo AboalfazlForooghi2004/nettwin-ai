@@ -252,6 +252,8 @@ def default_connect(
 
 def _validate_command(command: str) -> None:
     """Reject anything outside the allowlist BEFORE any connection happens."""
+    if any(not char.isprintable() for char in command):
+        raise AllowlistViolation("control characters rejected before dispatch")
     normalized = " ".join(command.strip().lower().split())
     if normalized not in READ_ONLY_COMMANDS:
         raise AllowlistViolation(
@@ -279,6 +281,8 @@ class CommandResult:
     output: str = ""
     error: str | None = None
     duration_s: float = 0.0
+    started_at: str | None = None
+    finished_at: str | None = None
 
 
 @dataclass
@@ -395,6 +399,7 @@ class CiscoIOSCollector:
             raise AllowlistViolation("empty command list rejected (nothing to collect)")
         for command in requested:
             _validate_command(command)
+        requested = [" ".join(command.strip().lower().split()) for command in requested]
 
         username, password = self._resolve_credentials()
         secrets = (password,)
@@ -429,6 +434,7 @@ class CiscoIOSCollector:
         try:
             for command in requested:
                 started = time.monotonic()
+                started_at = datetime.now(UTC).isoformat()
                 try:
                     raw = session.send_command(command, read_timeout=self._command_timeout)
                     observations.commands.append(
@@ -437,6 +443,8 @@ class CiscoIOSCollector:
                             status="ok",
                             output=str(raw),
                             duration_s=round(time.monotonic() - started, 3),
+                            started_at=started_at,
+                            finished_at=datetime.now(UTC).isoformat(),
                         )
                     )
                 except Exception as exc:
@@ -449,6 +457,8 @@ class CiscoIOSCollector:
                             status=status,
                             error=safe_error,
                             duration_s=round(time.monotonic() - started, 3),
+                            started_at=started_at,
+                            finished_at=datetime.now(UTC).isoformat(),
                         )
                     )
         finally:

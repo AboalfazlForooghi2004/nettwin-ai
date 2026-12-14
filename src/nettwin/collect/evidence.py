@@ -123,10 +123,17 @@ def from_cisco(observations: DeviceObservations, *, device_id: str, scope_id: st
             status = EvidenceStatus.OBSERVED
         else:
             status = EvidenceStatus.UNKNOWN
-        sections[name] = EvidenceSection(status=status)
+        observed_at = None
+        if status == EvidenceStatus.OBSERVED and item is not None:
+            start = _timestamp(item.started_at)
+            end = _timestamp(item.finished_at)
+            if start is not None and end is not None and start <= end:
+                # Earliest capture bound is conservative for freshness.
+                observed_at = start
+        sections[name] = EvidenceSection(status=status, observed_at=observed_at)
     return EvidenceEnvelope(
         vendor="cisco_ios", device_id=device_id, scope_id=scope_id,
-        # The legacy collector has one run timestamp, not per-command timestamps.
+        # The legacy run timestamp does not establish a capture interval.
         finished_at=None, sections=sections, source_payload=deepcopy(observations.to_dict()),
     )
 

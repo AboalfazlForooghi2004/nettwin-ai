@@ -258,6 +258,8 @@ def validate_command(profile: VendorProfile, command: str) -> None:
 
     Called before any command is sent. Raises :class:`VendorCommandError`.
     """
+    if any(not char.isprintable() for char in command):
+        raise VendorCommandError("control characters rejected before dispatch")
     normalized = " ".join(command.strip().lower().split())
     allowed = {" ".join(c.strip().lower().split()) for c in profile.commands}
     if normalized not in allowed:

@@ -35,8 +35,8 @@ store securely and redact before sharing. Only use trusted local bundles.
   a trusted channel, install verified known_hosts records, and use read-only
   accounts. Verify direct SSH rejects unknown and mismatched keys.
 - Live nested SSH stays disabled. FortiOS command-record input is offline only;
-  do not interpret it as a live collector. Legacy IOS command timestamps and
-  table provenance must be completed before live candidate path acceptance.
+  do not interpret it as a live collector. Direct IOS command timestamps are now recorded; explicit table provenance
+  and authorized live validation remain necessary before candidate path acceptance.
 - Capture fixture cases for normal route, missing evidence, loop, discard,
   one-sided adjacency and stale state. Compare modeled findings with independent
   device diagnostics and controlled traffic observations.

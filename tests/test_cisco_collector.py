@@ -911,3 +911,36 @@ def live_outputs_from_files() -> dict[str, str]:
         "show cdp neighbors": _live("show_cdp_neighbors.txt"),
         "show cdp neighbors detail": _live("show_cdp_neighbors_detail.txt"),
     }
+
+
+def test_direct_collection_records_command_capture_interval(full_outputs):
+    from datetime import datetime
+
+    from nettwin.collect.evidence import from_cisco
+
+    collector, _, _ = _collector(full_outputs)
+    observations = collector.collect(commands=["show version", "show ip route"])
+    for record in observations.commands:
+        start = datetime.fromisoformat(record.started_at)
+        end = datetime.fromisoformat(record.finished_at)
+        assert start.utcoffset() is not None
+        assert start <= end
+    envelope = from_cisco(observations, device_id=observations.device_id, scope_id="lab")
+    record = observations.commands[1]
+    assert envelope.sections["show ip route"].observed_at == datetime.fromisoformat(record.started_at)
+    assert all("vrf" not in row for row in observations.routes)
+
+
+@pytest.mark.parametrize("command", ["show\nversion", "show\rversion", "show\tversion", "show version\x00"])
+def test_direct_collector_rejects_control_characters_before_connection(command):
+    factory = RecordingFactory(session=MockSession({}))
+    collector = CiscoIOSCollector("192.0.2.1", connect_factory=factory)
+    with pytest.raises(AllowlistViolation):
+        collector.collect(commands=[command])
+    assert factory.calls == []
+
+
+def test_direct_dispatch_uses_canonical_allowlisted_command(full_outputs):
+    collector, session, _ = _collector(full_outputs)
+    collector.collect(commands=[" SHOW   VERSION "])
+    assert session.sent == ["show version"]

@@ -97,3 +97,13 @@ are retained, not recaptured. A changed status is not a verdict on whether a
 network change is beneficial. Convergence, link failures, and next-hop edits
 remain outside this initial scope. No device connection or configuration write
 is performed.
+
+## Direct Cisco capture timestamps
+
+Direct Cisco collection now records UTC start and finish for each command.
+The adapter uses the start of a valid interval as a conservative freshness
+bound; legacy and malformed intervals remain unknown. Timestamping does not
+establish parser completeness or a routing table identifier. Existing route
+rows are unchanged. Direct dispatch rejects control characters and sends only
+canonical allowlisted commands. The shared vendor validator rejects control
+characters as well. Live nested SSH remains disabled.
