@@ -43,3 +43,9 @@ current IOS terminal forwarding cannot independently attest the next hop.
 Offline transcripts remain available. This is containment, not a complete
 secure recursive transport; authorized isolated lab validation is still required.
 Do not use production credentials or deploy the experimental collectors.
+
+## Evidence adapter foundation
+
+The offline [versioned evidence envelope](vendor-evidence-v1.md) preserves native
+Linux, Cisco IOS and FortiOS evidence with explicit identity, scope and acquisition
+status. It does not yet normalize packet paths or certify live device support.

@@ -1,0 +1,142 @@
+"""Versioned, offline evidence adapters; never infer reachability or device identity."""
+from __future__ import annotations
+
+from collections import Counter
+from copy import deepcopy
+from datetime import datetime
+from enum import StrEnum
+from typing import Any, Literal
+
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, field_validator
+
+from nettwin.collect.cisco_ios import DeviceObservations
+from nettwin.collect.fortios import (
+    CMD_INTERFACE,
+    CMD_LLDP,
+    CMD_ROUTES,
+    CMD_STATUS,
+    FortiosObservations,
+)
+from nettwin.collect.vendor import CISCO_IOS_COMMANDS
+from nettwin.linux_snapshot import COMMANDS
+
+
+class EvidenceStatus(StrEnum):
+    OBSERVED = "observed"
+    FAILED = "failed"
+    MISSING = "missing"
+    UNKNOWN = "unknown"
+
+
+class EvidenceSection(BaseModel):
+    """Acquisition status only; observed does not mean complete or correctly parsed."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+    status: EvidenceStatus
+    observed_at: AwareDatetime | None = None
+
+
+class EvidenceEnvelope(BaseModel):
+    """Local-only evidence with explicit operator-supplied identity and scope."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+    schema_version: Literal[1] = 1
+    vendor: Literal["linux", "cisco_ios", "fortigate_fortios"]
+    device_id: str = Field(min_length=1)
+    scope_id: str = Field(min_length=1)
+    started_at: AwareDatetime | None = None
+    finished_at: AwareDatetime | None = None
+    sections: dict[str, EvidenceSection]
+    source_payload: dict[str, Any]
+
+    @field_validator("device_id", "scope_id")
+    @classmethod
+    def nonblank(cls, value: str) -> str:
+        if not value.strip() or value != value.strip():
+            raise ValueError("identity and scope must be nonblank and canonical")
+        return value
+
+
+def _timestamp(value: object) -> datetime | None:
+    if not isinstance(value, str):
+        return None
+    try:
+        timestamp = datetime.fromisoformat(value)
+    except ValueError:
+        return None
+    return timestamp if timestamp.utcoffset() is not None else None
+
+
+def from_linux(snapshot: dict[str, Any], *, device_id: str, scope_id: str) -> EvidenceEnvelope:
+    """Preserve native namespace evidence, including route tables and policy rules."""
+    if type(snapshot.get("schema_version")) is not int or snapshot["schema_version"] != 1:
+        raise ValueError("unsupported Linux snapshot version")
+    records = snapshot.get("sections")
+    if not isinstance(records, dict):
+        raise ValueError("Linux snapshot sections must be an object")
+    sections = {}
+    for name in COMMANDS:
+        record = records.get(name)
+        if not isinstance(record, dict):
+            status = EvidenceStatus.MISSING if name not in records else EvidenceStatus.UNKNOWN
+            sections[name] = EvidenceSection(status=status)
+            continue
+        data = record.get("data")
+        valid = (
+            isinstance(data, dict) and isinstance(data.get("nftables"), list)
+            if name == "nftables" else isinstance(data, list)
+        )
+        if record.get("status") == "ok" and valid:
+            status = EvidenceStatus.OBSERVED
+        elif record.get("status") in ("error", "timeout", "unavailable"):
+            status = EvidenceStatus.FAILED
+        else:
+            status = EvidenceStatus.UNKNOWN
+        sections[name] = EvidenceSection(
+            status=status, observed_at=_timestamp(record.get("collected_at")),
+        )
+    return EvidenceEnvelope(
+        vendor="linux", device_id=device_id, scope_id=scope_id,
+        started_at=_timestamp(snapshot.get("started_at")),
+        finished_at=_timestamp(snapshot.get("finished_at")),
+        sections=sections, source_payload=deepcopy(snapshot),
+    )
+
+
+def from_cisco(observations: DeviceObservations, *, device_id: str, scope_id: str) -> EvidenceEnvelope:
+    """Preserve command provenance; empty output or duplicate records stay unknown."""
+    if observations.device_id is not None and observations.device_id != device_id:
+        raise ValueError("Cisco observation identity mismatch")
+    counts = Counter(item.command for item in observations.commands)
+    commands = {item.command: item for item in observations.commands}
+    sections = {}
+    for name in CISCO_IOS_COMMANDS:
+        item = commands.get(name)
+        if item is None:
+            status = EvidenceStatus.MISSING
+        elif counts[name] != 1:
+            status = EvidenceStatus.UNKNOWN
+        elif item.status in {"error", "timeout"}:
+            status = EvidenceStatus.FAILED
+        elif item.status == "ok" and item.output.strip():
+            status = EvidenceStatus.OBSERVED
+        else:
+            status = EvidenceStatus.UNKNOWN
+        sections[name] = EvidenceSection(status=status)
+    return EvidenceEnvelope(
+        vendor="cisco_ios", device_id=device_id, scope_id=scope_id,
+        # The legacy collector has one run timestamp, not per-command timestamps.
+        finished_at=None, sections=sections, source_payload=deepcopy(observations.to_dict()),
+    )
+
+
+def from_fortios(observations: FortiosObservations, *, device_id: str, scope_id: str) -> EvidenceEnvelope:
+    """Legacy parsed observations lack command outcome and capture-time metadata."""
+    if observations.device_id is not None and observations.device_id != device_id:
+        raise ValueError("FortiOS observation identity mismatch")
+    return EvidenceEnvelope(
+        vendor="fortigate_fortios", device_id=device_id, scope_id=scope_id,
+        sections={name: EvidenceSection(status=EvidenceStatus.UNKNOWN)
+                  for name in (CMD_STATUS, CMD_INTERFACE, CMD_ROUTES, CMD_LLDP)},
+        source_payload=deepcopy(observations.to_dict()),
+    )
