@@ -6,7 +6,12 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict
 
-from nettwin.collect.candidate_path import CandidatePath, LinkFailure, TableSelection, trace_candidate
+from nettwin.collect.candidate_path import (
+    CandidatePath,
+    LinkFailure,
+    TableSelection,
+    trace_candidate,
+)
 from nettwin.collect.evidence import EvidenceEnvelope
 from nettwin.collect.normalized_facts import EvidenceRef
 from nettwin.collect.scoped_topology import NeighborBinding, ScopedIdentity

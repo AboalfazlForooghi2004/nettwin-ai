@@ -66,5 +66,6 @@ jobs:
           /tmp/nettwin-wheel/bin/nettwin candidate-diagnose "$GITHUB_WORKSPACE/examples/multivendor-lab.json" > /tmp/diagnosis.json
           /tmp/nettwin-wheel/bin/nettwin candidate-what-if "$GITHUB_WORKSPACE/examples/multivendor-lab.json" > /tmp/what-if.json
           /tmp/nettwin-wheel/bin/nettwin candidate-what-if "$GITHUB_WORKSPACE/examples/multivendor-link-outage.json" > /tmp/link-outage.json
-          /tmp/nettwin-wheel/bin/python -c 'import json; assert json.load(open("/tmp/diagnosis.json"))["path"]["status"] == "candidate_loop"; assert json.load(open("/tmp/what-if.json"))["hypothetical_after"]["path"]["status"] == "no_observed_route"; assert json.load(open("/tmp/link-outage.json"))["hypothetical_after"]["path"]["status"] == "hypothetical_link_unavailable"'
+          /tmp/nettwin-wheel/bin/nettwin candidate-what-if "$GITHUB_WORKSPACE/examples/multivendor-next-hop.json" > /tmp/next-hop.json
+          /tmp/nettwin-wheel/bin/python -c 'import json; assert json.load(open("/tmp/diagnosis.json"))["path"]["status"] == "candidate_loop"; assert json.load(open("/tmp/what-if.json"))["hypothetical_after"]["path"]["status"] == "no_observed_route"; assert json.load(open("/tmp/link-outage.json"))["hypothetical_after"]["path"]["status"] == "hypothetical_link_unavailable"; assert json.load(open("/tmp/next-hop.json"))["hypothetical_after"]["path"]["status"] == "insufficient_evidence"'
           /tmp/nettwin-wheel/bin/python "$GITHUB_WORKSPACE/scripts/wheel_mcp_smoke.py"

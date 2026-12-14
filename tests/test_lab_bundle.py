@@ -80,3 +80,11 @@ def test_what_if_rejects_multiple_changes(tmp_path, capsys):
     path.write_text(json.dumps(payload))
     assert main(["candidate-what-if", str(path)]) == 1
     assert "Invalid" in capsys.readouterr().err
+
+
+def test_next_hop_cli(capsys):
+    path = EXAMPLE.with_name("multivendor-next-hop.json")
+    assert main(["candidate-what-if", str(path)]) == 0
+    report = json.loads(capsys.readouterr().out)
+    assert report["before"]["path"]["status"] == "candidate_loop"
+    assert report["hypothetical_after"]["path"]["status"] == "insufficient_evidence"

@@ -2,7 +2,9 @@
 from __future__ import annotations
 
 from collections import Counter
+import re
 from copy import deepcopy
+from dataclasses import asdict
 from datetime import datetime
 from enum import StrEnum
 from typing import Any, Literal
@@ -18,6 +20,7 @@ from nettwin.collect.fortios import (
     FortiosObservations,
     parse_observations,
 )
+from nettwin.collect.ios_parsers import parse_show_ip_route
 from nettwin.collect.vendor import CISCO_IOS_COMMANDS, FORTIGATE_COMMANDS
 from nettwin.linux_snapshot import COMMANDS
 
@@ -131,10 +134,23 @@ def from_cisco(observations: DeviceObservations, *, device_id: str, scope_id: st
                 # Earliest capture bound is conservative for freshness.
                 observed_at = start
         sections[name] = EvidenceSection(status=status, observed_at=observed_at)
+    payload = deepcopy(observations.to_dict())
+    # Only a single explicit leading table header is supported. Never infer
+    # a global/default VRF from an unlabeled table or combine multiple tables.
+    route_record = commands.get("show ip route")
+    if route_record is not None and sections["show ip route"].status == EvidenceStatus.OBSERVED:
+        lines = [line.strip() for line in route_record.output.splitlines() if line.strip()]
+        headers = [line for line in lines if line.lower().startswith("routing table:")]
+        header = re.fullmatch(r"Routing Table:\s*([A-Za-z0-9_.-]+)", lines[0]) if lines else None
+        if header is not None and len(headers) == 1:
+            parsed, _ = parse_show_ip_route(route_record.output)
+            if [asdict(row) for row in parsed] == payload["routes"]:
+                for row in payload["routes"]:
+                    row["vrf"] = header.group(1)
     return EvidenceEnvelope(
         vendor="cisco_ios", device_id=device_id, scope_id=scope_id,
         # The legacy run timestamp does not establish a capture interval.
-        finished_at=None, sections=sections, source_payload=deepcopy(observations.to_dict()),
+        finished_at=None, sections=sections, source_payload=payload,
     )
 
 

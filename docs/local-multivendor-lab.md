@@ -50,3 +50,9 @@ The second what-if example assumes a bidirectional outage of the selected
 reciprocal adjacency. Expected after status: `hypothetical_link_unavailable`.
 This holds the route table fixed and does not model failover or convergence.
 Supply exactly one change per bundle. Baseline evidence is never overwritten.
+
+Next-hop scenario: `nettwin candidate-what-if examples/multivendor-next-hop.json`.
+Expected after status: `insufficient_evidence` because the hypothetical gateway
+is not observed on the peer port. No route change is applied. Explicit Cisco
+single-table headers can now be preserved; unlabeled and multi-table outputs
+remain unknown. This is not general VRF collection support.

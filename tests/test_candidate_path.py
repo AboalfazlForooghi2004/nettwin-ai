@@ -8,8 +8,10 @@ from nettwin.collect.candidate_path import LinkFailure, TableSelection, trace_ca
 from nettwin.collect.evidence import EvidenceEnvelope, EvidenceSection, EvidenceStatus, from_linux
 from nettwin.collect.scoped_topology import NeighborBinding, ScopedIdentity
 from nettwin.collect.what_if import (
+    NextHopChange,
     RouteRemoval,
     compare_link_failure,
+    compare_next_hop_change,
     compare_route_removal,
     remove_route_copy,
 )
@@ -351,3 +353,36 @@ def test_hypothetical_link_failure_unused_edge_does_not_change_path():
     report = compare_outage(devices, outage())
     assert report.hypothetical_after.path.status == "no_observed_route"
     assert not report.status_changed and not report.modeled_path_changed
+
+
+def test_what_if_next_hop_change_preserves_baseline():
+    devices = pair()
+    original = [item.model_dump_json() for item in devices]
+    change = NextHopChange(
+        device=identity("r1"), evidence={"section": "show ip route", "pointer": "/routes/0"},
+        address="192.0.2.99", interface="p1",
+    )
+    report = compare_next_hop_change(
+        devices, [binding("r1", "fw1"), binding("fw1", "r1")],
+        [selection("r1"), selection("fw1")], change,
+        start=identity("r1"), destination=DST, evaluated_at=NOW, max_age=AGE,
+    )
+    assert report.before.path.status == "candidate_loop"
+    assert report.hypothetical_after.path.status == "insufficient_evidence"
+    assert report.hypothetical_route.next_hops[0].address == "192.0.2.99"
+    assert report.status_changed and report.modeled_path_changed
+    assert [item.model_dump_json() for item in devices] == original
+
+
+@pytest.mark.parametrize("address,interface", [("::1", "p1"), ("192.0.2.99", "missing")])
+def test_what_if_next_hop_rejects_invalid_context(address, interface):
+    change = NextHopChange(
+        device=identity("r1"), evidence={"section": "show ip route", "pointer": "/routes/0"},
+        address=address, interface=interface,
+    )
+    with pytest.raises(ValueError):
+        compare_next_hop_change(
+            pair(), [binding("r1", "fw1"), binding("fw1", "r1")],
+            [selection("r1"), selection("fw1")], change,
+            start=identity("r1"), destination=DST, evaluated_at=NOW, max_age=AGE,
+        )

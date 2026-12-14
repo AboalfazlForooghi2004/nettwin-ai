@@ -1,4 +1,5 @@
 """Offline adapters must preserve native evidence and never invent coverage."""
+from dataclasses import asdict
 from datetime import UTC, datetime
 
 import pytest
@@ -12,6 +13,8 @@ from nettwin.collect.evidence import (
     from_linux,
 )
 from nettwin.collect.fortios import FortiosObservations
+from nettwin.collect.ios_parsers import parse_show_ip_route
+from nettwin.collect.normalized_facts import normalize_facts
 
 STAMP = "2026-01-01T00:00:00+00:00"
 
@@ -103,3 +106,22 @@ def test_cisco_invalid_capture_interval_remains_unknown(start, end):
     )
     evidence = from_cisco(obs, device_id="r1", scope_id="lab")
     assert evidence.sections["show version"].observed_at is None
+
+
+@pytest.mark.parametrize("header,expected", [
+    ("Routing Table: BLUE\n", "BLUE"),
+    ("", None),
+    ("Routing Table: BLUE\nRouting Table: GREEN\n", None),
+])
+def test_cisco_explicit_single_table_header_only(header, expected):
+    output = header + "S    203.0.113.0/24 [1/0] via 192.0.2.1, Ethernet0/1\n"
+    parsed, _ = parse_show_ip_route(output)
+    assert parsed
+    obs = DeviceObservations(
+        host="192.0.2.1", device_id="r1", collected_at=STAMP, status="ok",
+        commands=[CommandResult("show ip route", "ok", output)],
+        routes=[asdict(row) for row in parsed],
+    )
+    envelope = from_cisco(obs, device_id="r1", scope_id="lab")
+    assert normalize_facts(envelope).routes[0].table == expected
+    assert "vrf" not in obs.routes[0]

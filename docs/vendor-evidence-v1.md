@@ -115,3 +115,13 @@ adjacency and compares the candidate walk with a bidirectional hypothetical
 outage. It preserves all observations, keeps the route table fixed and stops
 at the affected edge with `hypothetical_link_unavailable`. This is an analysis
 limit under a scenario assumption, not observed failure or predicted convergence.
+
+## What-if next-hop replacement and Cisco context
+
+A single existing gateway and outgoing interface may be replaced in a defensive
+copy, provided the table and original next hop are unambiguous. The new interface
+must be uniquely observed. The model rejects unsupported Linux next-hop forms
+and mismatched IP families. No convergence or policy selection is modeled.
+Cisco route evidence can preserve a single explicit leading `Routing Table:`
+header when reparsed rows match the original rows. Unlabeled or multiple table
+headers remain unknown; no global table is assumed.

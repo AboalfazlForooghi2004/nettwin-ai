@@ -70,7 +70,7 @@ def main(argv: list[str] | None = None) -> int:
     diagnosis.add_argument("--expected-return-oif", help="Compare return lookup to an explicitly expected interface")
     candidate = commands.add_parser("candidate-diagnose", help="Analyze a local multi-vendor evidence bundle")
     candidate.add_argument("bundle", type=Path)
-    scenario = commands.add_parser("candidate-what-if", help="Compare one hypothetical route removal or link outage")
+    scenario = commands.add_parser("candidate-what-if", help="Compare one hypothetical route, link or next-hop change")
     scenario.add_argument("bundle", type=Path)
     args = parser.parse_args(argv)
     if args.command is None:

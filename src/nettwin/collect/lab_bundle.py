@@ -13,9 +13,12 @@ from nettwin.collect.evidence import EvidenceEnvelope
 from nettwin.collect.scoped_topology import NeighborBinding, ScopedIdentity
 from nettwin.collect.what_if import (
     LinkFailureResult,
+    NextHopChange,
+    NextHopChangeResult,
     RouteRemoval,
     WhatIfResult,
     compare_link_failure,
+    compare_next_hop_change,
     compare_route_removal,
 )
 
@@ -37,6 +40,7 @@ class LabBundle(BaseModel):
     max_hops: int = Field(default=16, ge=1, le=64)
     removal: RouteRemoval | None = None
     link_failure: LinkFailure | None = None
+    next_hop_change: NextHopChange | None = None
 
 
 def load_bundle(path: Path) -> LabBundle:
@@ -52,15 +56,21 @@ def load_bundle(path: Path) -> LabBundle:
 
 def analyze_bundle(
     bundle: LabBundle, *, what_if: bool = False,
-) -> CandidateDiagnosis | WhatIfResult | LinkFailureResult:
+) -> CandidateDiagnosis | WhatIfResult | LinkFailureResult | NextHopChangeResult:
     options = dict(
         start=bundle.start, destination=bundle.destination,
         evaluated_at=bundle.evaluated_at,
         max_age=timedelta(seconds=bundle.max_age_seconds), max_hops=bundle.max_hops,
     )
     if what_if:
-        if (bundle.removal is None) == (bundle.link_failure is None):
+        if sum(item is not None for item in (
+            bundle.removal, bundle.link_failure, bundle.next_hop_change,
+        )) != 1:
             raise ValueError("what-if requires exactly one explicit change")
+        if bundle.next_hop_change is not None:
+            return compare_next_hop_change(
+                bundle.envelopes, bundle.bindings, bundle.selections, bundle.next_hop_change, **options,
+            )
         if bundle.link_failure is not None:
             return compare_link_failure(
                 bundle.envelopes, bundle.bindings, bundle.selections, bundle.link_failure, **options,
