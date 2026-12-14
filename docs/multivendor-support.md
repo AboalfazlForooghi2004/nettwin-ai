@@ -69,3 +69,7 @@ The caller selects tables; this is not a cross-vendor forwarding simulator.
 The candidate diagnosis layer adds deterministic, scoped findings and read-only
 review guidance for the first modeled stopping condition. It does not claim an
 actual root cause or aggregate independent Linux firewall checks into a live path.
+
+The offline what-if layer compares baseline and hypothetical removal of a single
+observed route row. It does not simulate control-plane convergence or device
+configuration changes.

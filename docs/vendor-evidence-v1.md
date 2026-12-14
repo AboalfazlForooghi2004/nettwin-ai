@@ -85,3 +85,15 @@ pointers include their owning device/scope and path-step index, including peer
 address evidence. A modeled loop retains the repeated segment. No observed
 route, missing data or a hop bound is not a confirmed network failure. The
 report is local-only; it is not an exhaustive RCA or a live forwarding verdict.
+
+## What-if route removal
+
+`compare_route_removal` removes one explicitly selected normalized route row
+from deep-copied offline evidence and compares the deterministic candidate
+reports at the same evaluation time and table selections. Original evidence
+is not changed; `remove_route_copy` reconstructs the hypothetical input used
+for after-reference resolution. Original raw command transcripts and timestamps
+are retained, not recaptured. A changed status is not a verdict on whether a
+network change is beneficial. Convergence, link failures, and next-hop edits
+remain outside this initial scope. No device connection or configuration write
+is performed.

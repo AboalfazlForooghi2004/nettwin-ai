@@ -7,6 +7,7 @@ from nettwin.collect.candidate_diagnosis import diagnose_candidate
 from nettwin.collect.candidate_path import TableSelection, trace_candidate
 from nettwin.collect.evidence import EvidenceEnvelope, EvidenceSection, EvidenceStatus, from_linux
 from nettwin.collect.scoped_topology import NeighborBinding, ScopedIdentity
+from nettwin.collect.what_if import RouteRemoval, compare_route_removal, remove_route_copy
 
 NOW = datetime(2026, 12, 14, tzinfo=UTC)
 AGE = timedelta(seconds=60)
@@ -226,3 +227,70 @@ def test_diagnosis_ambiguous_route_retains_route_reference():
     assert finding.kind == "evidence_gap"
     assert finding.code == "AMBIGUOUS_ROUTE_SELECTION"
     assert finding.evidence[0].reference.pointer == "/routes/0"
+
+
+def removal(device="r1", index=0, section="show ip route"):
+    return RouteRemoval(
+        device=identity(device),
+        evidence={"section": section, "pointer": f"/routes/{index}"},
+    )
+
+
+def compare(devices, change):
+    return compare_route_removal(
+        devices, [binding("r1", "fw1"), binding("fw1", "r1")],
+        [selection("r1"), selection("fw1")], change,
+        start=identity("r1"), destination=DST, evaluated_at=NOW, max_age=AGE,
+    )
+
+
+def test_what_if_removal_compares_loop_with_no_observed_route_without_mutation():
+    devices = pair()
+    original = [item.model_dump_json() for item in devices]
+    report = compare(devices, removal())
+    assert report.before.path.status == "candidate_loop"
+    assert report.hypothetical_after.path.status == "no_observed_route"
+    assert report.status_changed and report.modeled_path_changed
+    assert [item.model_dump_json() for item in devices] == original
+    assert report.removed_route.prefix == "203.0.113.0/24"
+
+
+def test_what_if_unrelated_route_removal_does_not_change_modeled_path():
+    devices = pair()
+    devices[0].source_payload["routes"].insert(0, {
+        "prefix": "198.51.100.0/24", "vrf": "0", "next_hops": [],
+    })
+    report = compare(devices, removal())
+    assert not report.status_changed
+    assert not report.modeled_path_changed
+    assert report.before.path.steps[0].route.evidence.pointer == "/routes/1"
+    assert report.hypothetical_after.path.steps[0].route.evidence.pointer == "/routes/0"
+
+
+def test_what_if_rejects_unknown_route_or_scope():
+    with pytest.raises(ValueError, match="observed normalized route"):
+        compare(pair(), removal(index=99))
+    with pytest.raises(ValueError, match="one collected device scope"):
+        compare(pair(), removal(device="missing"))
+
+
+def test_what_if_copies_other_devices_and_nested_payloads():
+    devices = pair()
+    changed, _ = remove_route_copy(devices, removal())
+    changed[1].source_payload["interfaces"][0]["name"] = "modified"
+    assert devices[1].source_payload["interfaces"][0]["name"] == "p1"
+
+
+def test_what_if_linux_native_pointer():
+    envelope = from_linux({"schema_version": 1, "sections": {
+        "routes_v4": {"status": "ok", "collected_at": NOW.isoformat(), "data": [
+            {"dst": "203.0.113.0/24", "table": 200, "type": "blackhole"},
+        ]},
+    }}, device_id="linux", scope_id="lab")
+    change = RouteRemoval(device=identity("linux"), evidence={
+        "section": "routes_v4", "pointer": "/sections/routes_v4/data/0",
+    })
+    copies, removed = remove_route_copy([envelope], change)
+    assert removed.table == "200"
+    assert copies[0].source_payload["sections"]["routes_v4"]["data"] == []
+    assert len(envelope.source_payload["sections"]["routes_v4"]["data"]) == 1

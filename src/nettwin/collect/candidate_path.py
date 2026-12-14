@@ -118,8 +118,11 @@ def trace_candidate(
         table = tables.get(key)
         device = inventory[key]
 
-        def stop(reason: str, status: PathStatus = "insufficient_evidence", **kwargs) -> CandidatePath:
-            steps.append(PathStep(device=current, table=table, reason=reason, **kwargs))
+        def stop(
+            reason: str, status: PathStatus = "insufficient_evidence", *,
+            device_at_step: ScopedIdentity = current, table_at_step: str | None = table, **kwargs,
+        ) -> CandidatePath:
+            steps.append(PathStep(device=device_at_step, table=table_at_step, reason=reason, **kwargs))
             return result(status)
 
         if table is None:
