@@ -4,6 +4,7 @@ from __future__ import annotations
 import json
 import math
 from datetime import datetime
+from ipaddress import ip_address
 from typing import Any
 
 from nettwin.collect.rest_transport import MAX_RESPONSE_BYTES
@@ -51,3 +52,16 @@ def capture_interval(record: ReadResult) -> tuple[datetime, datetime] | None:
     ):
         return None
     return start, end
+
+
+def management_endpoint(host: str, port: int) -> tuple[str, int]:
+    """Canonical literal endpoint; reachability and authorization are separate."""
+    try:
+        if "%" in host or type(port) is not int or not 1 <= port <= 65535:
+            raise ValueError
+        address = ip_address(host)
+        if address.is_unspecified or address.is_multicast:
+            raise ValueError
+    except (ValueError, TypeError):
+        raise ValueError("invalid expected management endpoint") from None
+    return str(address), port

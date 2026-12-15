@@ -12,8 +12,8 @@ from ipaddress import IPv4Address, IPv4Interface, IPv4Network
 from types import MappingProxyType
 
 from nettwin.collect.evidence import EvidenceEnvelope, EvidenceSection, EvidenceStatus
-from nettwin.collect.rest_evidence import capture_interval, decode_rest_object
-from nettwin.collect.rest_transport import MAX_RESPONSE_BYTES
+from nettwin.collect.rest_evidence import capture_interval, decode_rest_object, management_endpoint
+from nettwin.collect.rest_transport import JSON_MEDIA, MAX_RESPONSE_BYTES
 from nettwin.collect.transport import ReadResult, ReadStatus, TransportKind
 
 FORTIOS_REST_IDENTITY = "/api/v2/monitor/system/status"
@@ -143,15 +143,21 @@ def from_fortios_rest(
     scope_id: str,
     expected_serial: str,
     expected_vdom: str,
+    expected_host: str | None = None,
+    expected_port: int = 443,
 ) -> EvidenceEnvelope:
     """Normalize narrow monitor responses with native section and row provenance.
 
     Caller-supplied results must belong to one explicitly authorized capture.
     Serial/VDOM comparisons are consistency checks, not independent identity
-    attestation. Missing, mismatched and partial responses never yield facts.
+    attestation. When expected_host is supplied, successful reads must also
+    match the endpoint and JSON media type; the legacy offline API remains
+    available for endpoint-less captures. Missing, mismatched and partial
+    responses never yield facts.
     """
     if not _text(expected_serial) or not _text(expected_vdom):
         raise ValueError("expected serial and VDOM are required")
+    endpoint = management_endpoint(expected_host, expected_port) if expected_host is not None else None
     if set(results) - set(FORTIOS_REST_RESOURCES):
         raise ValueError("unsupported FortiOS REST resource")
     if sum(len(r.body) for r in results.values() if isinstance(r.body, bytes)) > MAX_RESPONSE_BYTES:
@@ -178,6 +184,8 @@ def from_fortios_rest(
             "transport": record.transport,
             "status": record.status,
             "http_status": record.http_status,
+            "media_type": record.media_type,
+            "endpoint": list(record.endpoint) if record.endpoint is not None else None,
             "started_at": interval[0].isoformat() if interval else None,
             "finished_at": interval[1].isoformat() if interval else None,
             "response": payload,
@@ -192,8 +200,12 @@ def from_fortios_rest(
         elif record.status != ReadStatus.OK:
             status = EvidenceStatus.FAILED
             reason = "REST acquisition failed"
+        elif endpoint is not None and record.endpoint != endpoint:
+            reason = "requested endpoint mismatch or unavailable"
         elif interval is None or record.http_status != 200 or payload is None:
             reason = "invalid acquisition metadata or JSON"
+        elif endpoint is not None and record.media_type != JSON_MEDIA:
+            reason = "unsupported monitor API media type"
         elif payload.get("status") == "error":
             status = EvidenceStatus.FAILED
             reason = "FortiOS API reported failure"

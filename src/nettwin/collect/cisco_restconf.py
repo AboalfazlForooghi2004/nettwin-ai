@@ -2,11 +2,11 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
-from ipaddress import IPv4Address, IPv4Interface, IPv4Network, ip_address
+from ipaddress import IPv4Address, IPv4Interface, IPv4Network
 from types import MappingProxyType
 
 from nettwin.collect.evidence import EvidenceEnvelope, EvidenceSection, EvidenceStatus
-from nettwin.collect.rest_evidence import capture_interval, decode_rest_object
+from nettwin.collect.rest_evidence import capture_interval, decode_rest_object, management_endpoint
 from nettwin.collect.rest_transport import MAX_RESPONSE_BYTES, YANG_JSON_MEDIA
 from nettwin.collect.transport import ReadResult, ReadStatus, TransportKind
 
@@ -229,12 +229,7 @@ def from_cisco_restconf(
     """
     if not _text(expected_serial):
         raise ValueError("expected chassis serial is required")
-    try:
-        if "%" in expected_host or type(expected_port) is not int or not 1 <= expected_port <= 65535:
-            raise ValueError
-        endpoint = (str(ip_address(expected_host)), expected_port)
-    except (ValueError, TypeError):
-        raise ValueError("invalid expected management endpoint") from None
+    endpoint = management_endpoint(expected_host, expected_port)
     if set(results) - set(CISCO_RESTCONF_RESOURCES):
         raise ValueError("unsupported IOS XE RESTCONF resource")
     if sum(len(r.body) for r in results.values() if isinstance(r.body, bytes)) > MAX_RESPONSE_BYTES:
@@ -261,6 +256,7 @@ def from_cisco_restconf(
             "transport": record.transport, "status": record.status,
             "endpoint": list(record.endpoint) if record.endpoint is not None else None,
             "http_status": record.http_status,
+            "media_type": record.media_type,
             "started_at": interval[0].isoformat() if interval else None,
             "finished_at": interval[1].isoformat() if interval else None,
             "response": payload,

@@ -5,7 +5,9 @@ The `nettwin.collect.transport` module defines the common
 The first implementation is `RestTransport` in
 `nettwin.collect.rest_transport`. Existing SSH collectors and the independently
 authenticated SSH chain are unchanged; they have not been adapted to this
-contract yet. There is no new CLI command or automatic transport fallback.
+contract yet. The [shared REST collection engine](rest-collection.md) sequences approved
+HTTPS reads through this transport; it introduces no CLI command or automatic
+transport fallback.
 
 ## Request boundary
 
@@ -56,7 +58,9 @@ No real network equipment is contacted by these tests.
 The experimental [FortiOS monitor adapter](fortios-rest-adapter.md) and
 [Cisco IOS XE RESTCONF adapter](cisco-restconf-adapter.md) define candidate
 resource maps and normalize acquired responses into offline evidence envelopes.
-Version-specific device verification, CLI selection, and live PNETLab testing
+A shared library-level engine now selects the explicit profile and checks
+identity before collecting inventory. Version-specific device verification,
+CLI selection, and live PNETLab testing
 remain separate next increments. The existing lab's
 single reachable IOS seed does not by itself provide HTTPS access to internal
 devices. A separately authorized reachable management path is required.

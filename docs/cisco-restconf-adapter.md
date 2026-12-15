@@ -17,8 +17,10 @@ An operator must establish that an actual IOS XE release supports these
 resources, that a management IP is independently reachable and authorized,
 and that a read-only account and trusted TLS certificate are in place.
 The REST transport's explicit `application/yang-data+json` mode supports this
-resource map. No CLI command, automatic collection, discovery, authorization
-expansion, or SSH-to-HTTPS fallback is introduced here.
+resource map. The [shared REST collection engine](rest-collection.md) can sequence these
+three explicit resource reads after matching a configured transport and target.
+No CLI command, automatic discovery, authorization expansion, or SSH-to-HTTPS
+fallback is introduced.
 
 ## Evidence and limits
 

@@ -19,7 +19,10 @@ There is no claim of support for every FortiOS release or all response shapes.
 - `FORTIOS_REST_RESOURCES` supplies the exact resource ID/path map for the existing
   `RestTransport`. No new HTTP calls are performed by the adapter.
 - The adapter accepts explicit device ID, scope ID, expected serial, and expected
-  VDOM. It compares response metadata with those inputs, requires an observed
+  VDOM. An optional expected management IP and port also bind successful reads
+  to the requested endpoint and JSON media type; the shared REST collection
+  engine always requires this stronger binding. It compares response metadata
+  with those inputs, requires an observed
   FortiGate identity before emitting any interface/route facts, and rejects
   mismatched firmware across the capture. These checks do not independently
   attest the identity reported by the API.

@@ -156,6 +156,16 @@ class RestTransport:
         self._timeout = timeout
         self._limit = max_response_bytes
 
+    def matches_profile(
+        self, *, endpoint: tuple[str, int], resources: Mapping[str, str], media_type: str,
+    ) -> bool:
+        """Compare immutable request configuration without exposing credentials."""
+        return (
+            endpoint == (self._host, self._port)
+            and self._resources == resources
+            and self._accept == media_type
+        )
+
     def read(self, resource_id: str) -> ReadResult:
         """Return private bounded response bytes only for a valid JSON success."""
         started = datetime.now(UTC)
