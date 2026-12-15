@@ -1,0 +1,43 @@
+# Secure discovery: first transport increment
+
+The direct Cisco collector has been validated against one IOL router. This
+increment adds an experimental independently authenticated SSH chain, not a
+finished discovery command. The existing interactive live nested path remains
+disabled. A remote CLI password prompt is not a trusted host-key proof.
+
+## Transport acceptance
+
+- Explicit authorized IPv4 scope and explicit path, at most eight hops.
+- No DNS lookups, network scanning, credential guessing or automatic trust.
+- Each hop negotiates its own SSH connection locally, using preverified local
+  known_hosts, including over a direct-tcpip channel on the previous server.
+- Refused forwarding, unknown/mismatched key, or failed authentication stops
+  the chain; acquired resources are closed. No terminal SSH fallback.
+- Mock tests exercise orchestration and cleanup, not real SSH cryptography.
+- Live support for direct-tcpip on the lab IOS image is unverified. If IOS
+  rejects forwarding, use an explicitly authorized SSH bastion supporting it
+  or an approved management-plane design; do not auto-accept keys.
+- Operation timeouts are not a guarantee of an overall run deadline.
+
+## Discovery acceptance, not yet implemented
+
+Starting from one seed and an approved scope, collect neighbor details, resolve
+candidate addresses from evidence, independently verify each device, and
+deduplicate identities without merging solely by hostname. Bound queue depth,
+attempts and output. Record unresolved/unreachable/unsupported neighbors.
+The user must not have to paste command outputs to operate the discovery engine.
+
+Real lab cases to cover with sanitized fixtures:
+- Cisco CDP detail and LLDP detail, including two distinct devices sharing a name.
+- FortiOS 7.0.2 rejects the legacy LLDP command; diagnostic neighbor summary
+  can be empty or contain numeric interface indices. Resolve the index using
+  observed netlink interface evidence; never assume index equals port number.
+- Cisco access-port/VLAN/SVI relationships, keeping physical and routed views
+  separate.
+- Seven devices and seven device-to-device links in the reference lab (not
+  counting the workstation); reciprocal evidence must establish each link.
+
+The chain API is deliberately not yet wired into either collector or the
+legacy recursive CLI. Subsequent integration must preserve command allowlists,
+vendor validation, evidence freshness, and private output. No live credentials
+or lab transcripts belong in the repository. No production readiness claim.
