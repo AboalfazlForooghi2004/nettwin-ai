@@ -12,6 +12,7 @@ from pydantic import AwareDatetime, BaseModel, ConfigDict
 from nettwin.collect.cisco_restconf import CISCO_RESTCONF_INTERFACES, is_cisco_restconf
 from nettwin.collect.evidence import EvidenceEnvelope, EvidenceStatus
 from nettwin.collect.fortios_rest import FORTIOS_REST_INTERFACES, is_fortios_rest
+from nettwin.collect.linux_context import LinuxRoutingContext, linux_routing_context
 from nettwin.collect.normalized_facts import EvidenceRef, NetworkFacts, normalize_facts
 
 
@@ -44,6 +45,7 @@ class ScopedDevice(BaseModel):
     facts: NetworkFacts
     addresses: tuple[AddressFact, ...]
     freshness: tuple[SectionFreshness, ...]
+    linux_routing: LinuxRoutingContext | None = None
 
 
 class AddressOwner(BaseModel):
@@ -181,6 +183,7 @@ def build_twin(
         devices.append(ScopedDevice(
             facts=normalize_facts(envelope), addresses=addresses,
             freshness=_freshness(envelope, evaluated_at, max_age),
+            linux_routing=linux_routing_context(envelope) if envelope.vendor == "linux" else None,
         ))
         for address in addresses:
             owner = AddressOwner(
