@@ -63,5 +63,14 @@ a reciprocal-fresh link. The sanitized cross-vendor tests cover two
 FortiGates with the same hostname but different chassis IDs, ambiguous
 bindings, missing/failed mapping, stale/future mapping, and envelope
 serialization. This is offline integration only; live collection, automatic
-identity binding, REST transport, and full seven-device PNETLab validation
-are still pending. No new CLI input or live transport is introduced here.
+identity binding and full seven-device PNETLab validation are still pending.
+No new CLI input or live transport is introduced by this LLDP increment.
+
+## HTTPS transport increment
+
+An experimental single-target HTTPS JSON reader now implements the shared
+read-only transport contract. It requires explicitly authorized destination and
+resources, validates TLS certificate and IP identity, and returns bounded,
+classified acquisition results. See [HTTPS transport](rest-transport.md).
+Vendor-specific API adapters, CLI orchestration and live discovery are still
+pending. The existing SSH security gate is unchanged.
