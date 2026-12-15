@@ -6,6 +6,7 @@ the API resources, and use a server-side read-only account.
 """
 from __future__ import annotations
 
+import base64
 import http.client
 import json
 import re
@@ -23,6 +24,10 @@ MAX_RESPONSE_BYTES = 8 * 1024 * 1024
 _RESOURCE = re.compile(r"[a-z][a-z0-9_.-]{0,63}")
 _SEGMENT = re.compile(r"[A-Za-z0-9._~-]+")
 _BEARER = re.compile(r"[A-Za-z0-9._~+/-]+=*")
+_YANG_IDENTIFIER = r"[A-Za-z_][A-Za-z0-9_.-]*"
+_YANG_SEGMENT = re.compile(rf"{_YANG_IDENTIFIER}:{_YANG_IDENTIFIER}")
+JSON_MEDIA = "application/json"
+YANG_JSON_MEDIA = "application/yang-data+json"
 
 
 def _authorized_host(host: str, allowed_cidrs: Sequence[str]) -> str:
@@ -41,7 +46,7 @@ def _authorized_host(host: str, allowed_cidrs: Sequence[str]) -> str:
     return str(address)
 
 
-def _approved_paths(resources: Mapping[str, str]) -> Mapping[str, str]:
+def _approved_paths(resources: Mapping[str, str], *, yang: bool) -> Mapping[str, str]:
     if not resources or len(resources) > 64:
         raise ValueError("one to 64 approved resources required")
     approved = {}
@@ -51,7 +56,19 @@ def _approved_paths(resources: Mapping[str, str]) -> Mapping[str, str]:
         if not isinstance(path, str) or not path.startswith("/") or len(path) > 1024:
             raise ValueError("invalid approved resource path")
         segments = path[1:].split("/")
-        if any(segment in {".", ".."} or not _SEGMENT.fullmatch(segment) for segment in segments):
+        if yang:
+            # RESTCONF data resources only, with an explicit module-qualified root.
+            # No operations resource, encoded list key, query or discovery URL.
+            if (
+                len(segments) < 3 or segments[:2] != ["restconf", "data"]
+                or not _YANG_SEGMENT.fullmatch(segments[2])
+            ):
+                raise ValueError("invalid RESTCONF data resource path")
+        if any(
+            segment in {".", ".."}
+            or not (_SEGMENT.fullmatch(segment) or (yang and _YANG_SEGMENT.fullmatch(segment)))
+            for segment in segments
+        ):
             raise ValueError("invalid approved resource path")
         approved[resource_id] = path
     return MappingProxyType(approved)
@@ -74,8 +91,9 @@ class RestTransport:
     """A fixed HTTPS endpoint; only explicitly registered GET resources are read.
 
     The default trust store (or an operator-provided CA bundle) verifies the
-    certificate and IP identity. A bearer token is optional and is never placed
-    in the URL or returned result. No insecure TLS option is provided.
+    certificate and IP identity. Optional bearer or Basic credentials are
+    mutually exclusive and never placed in the URL or returned result.
+    No insecure TLS option is provided.
     """
 
     def __init__(
@@ -86,12 +104,16 @@ class RestTransport:
         resources: Mapping[str, str],
         port: int = 443,
         bearer_token: str | None = None,
+        basic_auth: tuple[str, str] | None = None,
+        accept_media_type: str = JSON_MEDIA,
         ca_file: Path | None = None,
         timeout: float = 10.0,
         max_response_bytes: int = MAX_RESPONSE_BYTES,
     ) -> None:
         self._host = _authorized_host(host, allowed_cidrs)
-        self._resources = _approved_paths(resources)
+        if accept_media_type not in (JSON_MEDIA, YANG_JSON_MEDIA):
+            raise ValueError("unsupported JSON media type")
+        self._resources = _approved_paths(resources, yang=accept_media_type == YANG_JSON_MEDIA)
         if type(port) is not int or not 1 <= port <= 65535:
             raise ValueError("invalid HTTPS port")
         if (
@@ -109,13 +131,28 @@ class RestTransport:
             or not _BEARER.fullmatch(bearer_token)
         ):
             raise ValueError("invalid bearer token")
+        if basic_auth is not None:
+            if (
+                bearer_token is not None or not isinstance(basic_auth, tuple) or len(basic_auth) != 2
+                or any(
+                    not isinstance(value, str) or not value or len(value) > 1024
+                    or not value.isascii() or not value.isprintable()
+                    for value in basic_auth
+                )
+                or ":" in basic_auth[0]
+            ):
+                raise ValueError("invalid or conflicting REST authentication")
+            encoded = base64.b64encode(f"{basic_auth[0]}:{basic_auth[1]}".encode("ascii"))
+            self._authorization = "Basic " + encoded.decode("ascii")
+        else:
+            self._authorization = f"Bearer {bearer_token}" if bearer_token is not None else None
         try:
             self._tls = ssl.create_default_context(cafile=str(ca_file) if ca_file else None)
         except (OSError, ValueError):
             raise ValueError("TLS trust store initialization failed") from None
         self._tls.minimum_version = ssl.TLSVersion.TLSv1_2
         self._port = port
-        self._token = bearer_token
+        self._accept = accept_media_type
         self._timeout = timeout
         self._limit = max_response_bytes
 
@@ -137,6 +174,7 @@ class RestTransport:
                 body=body,
                 media_type=media_type,
                 http_status=http_status,
+                endpoint=(self._host, self._port) if path is not None else None,
             )
 
         if path is None:
@@ -145,9 +183,9 @@ class RestTransport:
         connection = None
         response = None
         try:
-            headers = {"Accept": "application/json", "Accept-Encoding": "identity"}
-            if self._token is not None:
-                headers["Authorization"] = f"Bearer {self._token}"
+            headers = {"Accept": self._accept, "Accept-Encoding": "identity"}
+            if self._authorization is not None:
+                headers["Authorization"] = self._authorization
             connection = http.client.HTTPSConnection(
                 self._host, self._port, timeout=self._timeout, context=self._tls,
             )
@@ -161,9 +199,9 @@ class RestTransport:
             media = response.getheader("Content-Type", "").partition(";")[0].strip().lower()
             encoding = response.getheader("Content-Encoding", "identity").strip().lower()
             if encoding != "identity" or not (
-                media == "application/json"
+                media == JSON_MEDIA
                 or re.fullmatch(r"application/[a-z0-9!#$&^_.+-]+[+]json", media)
-            ):
+            ) or (self._accept == YANG_JSON_MEDIA and media != YANG_JSON_MEDIA):
                 return result(ReadStatus.INVALID_RESPONSE, http_status=status)
             declared = response.getheader("Content-Length")
             transfer = response.getheader("Transfer-Encoding")

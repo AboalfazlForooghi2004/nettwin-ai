@@ -6,6 +6,11 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict
 
+from nettwin.collect.cisco_restconf import (
+    CISCO_RESTCONF_INTERFACES,
+    CISCO_RESTCONF_ROUTES,
+    is_cisco_restconf,
+)
 from nettwin.collect.evidence import EvidenceEnvelope, EvidenceStatus
 from nettwin.collect.fortios_rest import (
     FORTIOS_REST_INTERFACES,
@@ -112,12 +117,15 @@ def normalize_facts(envelope: EvidenceEnvelope) -> NetworkFacts:
 
     vendor = envelope.vendor
     rest = is_fortios_rest(envelope)
+    restconf = is_cisco_restconf(envelope)
     interface_section = {
         "linux": "links", "cisco_ios": "show ip interface brief",
         "fortigate_fortios": "get system interface",
     }[vendor]
     if rest:
         interface_section = FORTIOS_REST_INTERFACES
+    elif restconf:
+        interface_section = CISCO_RESTCONF_INTERFACES
     for row, ref in rows(interface_section, "interfaces"):
         name = _text(row.get("ifname" if vendor == "linux" else "name"))
         if name is None:
@@ -126,7 +134,7 @@ def normalize_facts(envelope: EvidenceEnvelope) -> NetworkFacts:
         # FortiOS administrative enable and IOS protocol labels are not
         # independent proof of operational link state.
         raw = _text(row.get("operstate")) if vendor == "linux" else (
-            _text(row.get("oper_state")) if rest else None
+            _text(row.get("oper_state")) if rest or restconf else None
         )
         state = raw.lower() if raw and raw.lower() in {"up", "down"} else "unknown"
         interfaces.append(InterfaceFact(name=name, oper_state=state, evidence=ref))
@@ -139,13 +147,16 @@ def normalize_facts(envelope: EvidenceEnvelope) -> NetworkFacts:
     if rest:
         route_sections = ((FORTIOS_REST_ROUTES, 4),)
         limitations.append("REST monitor routes are experimental inventory, not candidate forwarding evidence")
+    if restconf:
+        route_sections = ((CISCO_RESTCONF_ROUTES, 4),)
+        limitations.append("RESTCONF routing-state is experimental inventory, not candidate forwarding evidence")
     for section, family in route_sections:
         for row, ref in rows(section, "routes"):
             prefix = _prefix(row.get("dst" if vendor == "linux" else "prefix"), family)
             if prefix is None:
                 limitations.append(f"{ref.pointer}: invalid or missing prefix")
                 continue
-            table_value = row.get("table" if vendor == "linux" else "vrf")
+            table_value = row.get("table" if vendor == "linux" or restconf else "vrf")
             table = str(table_value) if type(table_value) is int else _text(table_value)
             if vendor == "linux":
                 native_hops = row.get("nexthops")

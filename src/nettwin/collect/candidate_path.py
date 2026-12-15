@@ -7,6 +7,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from nettwin.collect.cisco_restconf import is_cisco_restconf
 from nettwin.collect.digital_twin import Freshness, ScopedDevice, build_twin
 from nettwin.collect.evidence import EvidenceEnvelope
 from nettwin.collect.fortios_rest import is_fortios_rest
@@ -159,7 +160,7 @@ def trace_candidate(
             return stop("ambiguous_destination_address")
 
         vendor = device.facts.vendor
-        if is_fortios_rest(native[key]):
+        if is_fortios_rest(native[key]) or is_cisco_restconf(native[key]):
             return stop("rest_route_candidate_not_supported")
         if vendor == "linux":
             route_section = "routes_v4" if dst.version == 4 else "routes_v6"

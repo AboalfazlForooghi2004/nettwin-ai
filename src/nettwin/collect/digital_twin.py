@@ -9,6 +9,7 @@ from typing import Literal
 
 from pydantic import AwareDatetime, BaseModel, ConfigDict
 
+from nettwin.collect.cisco_restconf import CISCO_RESTCONF_INTERFACES, is_cisco_restconf
 from nettwin.collect.evidence import EvidenceEnvelope, EvidenceStatus
 from nettwin.collect.fortios_rest import FORTIOS_REST_INTERFACES, is_fortios_rest
 from nettwin.collect.normalized_facts import EvidenceRef, NetworkFacts, normalize_facts
@@ -97,8 +98,11 @@ def _addresses(envelope: EvidenceEnvelope) -> tuple[AddressFact, ...]:
         "cisco_ios": "show ip interface brief",
         "fortigate_fortios": "get system interface",
     }[vendor]
+    restconf = is_cisco_restconf(envelope)
     if is_fortios_rest(envelope):
         section = FORTIOS_REST_INTERFACES
+    elif restconf:
+        section = CISCO_RESTCONF_INTERFACES
     coverage = envelope.sections.get(section)
     if coverage is None or coverage.status != EvidenceStatus.OBSERVED:
         return ()
@@ -120,7 +124,9 @@ def _addresses(envelope: EvidenceEnvelope) -> tuple[AddressFact, ...]:
         name = row.get("ifname" if vendor == "linux" else "name")
         if not isinstance(name, str) or not name.strip():
             continue
-        context = row.get("vdom") if vendor == "fortigate_fortios" else None
+        context = row.get("vdom") if vendor == "fortigate_fortios" else (
+            row.get("vrf") if restconf else None
+        )
         if not isinstance(context, str) or not context:
             context = None
         if vendor == "linux":
@@ -132,7 +138,7 @@ def _addresses(envelope: EvidenceEnvelope) -> tuple[AddressFact, ...]:
                 and isinstance(item.get("local"), str)
                 and type(item.get("prefixlen")) is int
             ] if isinstance(candidates, list) else []
-        elif vendor == "cisco_ios":
+        elif vendor == "cisco_ios" and not restconf:
             values = [(row.get("ip_address"), "/ip_address", False)]
         else:
             addresses = row.get("ip_addresses")

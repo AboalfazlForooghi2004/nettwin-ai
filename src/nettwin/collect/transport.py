@@ -37,6 +37,7 @@ class ReadResult:
     body: bytes | None = field(default=None, repr=False)
     media_type: str | None = None
     http_status: int | None = None
+    endpoint: tuple[str, int] | None = None  # requested endpoint, not an attested identity
 
 
 class ReadOnlyTransport(Protocol):

@@ -6,16 +6,13 @@ evidence. The caller supplies the authorized device, serial and VDOM binding.
 """
 from __future__ import annotations
 
-import json
-import math
 import re
 from collections.abc import Mapping
-from datetime import datetime
 from ipaddress import IPv4Address, IPv4Interface, IPv4Network
 from types import MappingProxyType
-from typing import Any
 
 from nettwin.collect.evidence import EvidenceEnvelope, EvidenceSection, EvidenceStatus
+from nettwin.collect.rest_evidence import capture_interval, decode_rest_object
 from nettwin.collect.rest_transport import MAX_RESPONSE_BYTES
 from nettwin.collect.transport import ReadResult, ReadStatus, TransportKind
 
@@ -46,49 +43,6 @@ def is_fortios_rest(envelope: EvidenceEnvelope) -> bool:
 
 def _text(value: object) -> str | None:
     return value if isinstance(value, str) and value and value == value.strip() else None
-
-
-def _unique_pairs(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
-    result = {}
-    for key, value in pairs:
-        if key in result:
-            raise ValueError("ambiguous response object")
-        result[key] = value
-    return result
-
-
-def _finite_float(value: str) -> float:
-    number = float(value)
-    if not math.isfinite(number):
-        raise ValueError("nonfinite response number")
-    return number
-
-
-def _reject_constant(_value: str) -> None:
-    raise ValueError("nonfinite response constant")
-
-
-def _decode(record: ReadResult) -> dict[str, Any] | None:
-    if not isinstance(record.body, bytes) or len(record.body) > MAX_RESPONSE_BYTES:
-        return None
-    try:
-        value = json.loads(
-            record.body.decode("utf-8"), object_pairs_hook=_unique_pairs,
-            parse_float=_finite_float, parse_constant=_reject_constant,
-        )
-    except (ValueError, RecursionError):
-        return None
-    return value if isinstance(value, dict) else None
-
-
-def _interval(record: ReadResult) -> tuple[datetime, datetime] | None:
-    start, end = record.started_at, record.finished_at
-    if (
-        not isinstance(start, datetime) or not isinstance(end, datetime)
-        or start.utcoffset() is None or end.utcoffset() is None or start > end
-    ):
-        return None
-    return start, end
 
 
 def _complete(payload: dict, count: int) -> bool:
@@ -216,10 +170,10 @@ def from_fortios_rest(
         if record is None:
             sections[section] = EvidenceSection(status=EvidenceStatus.MISSING)
             continue
-        interval = _interval(record)
+        interval = capture_interval(record)
         if interval is not None:
             intervals.append(interval)
-        payload = _decode(record) if record.status == ReadStatus.OK else None
+        payload = decode_rest_object(record) if record.status == ReadStatus.OK else None
         records[resource] = {
             "transport": record.transport,
             "status": record.status,
