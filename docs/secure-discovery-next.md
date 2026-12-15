@@ -41,3 +41,27 @@ The chain API is deliberately not yet wired into either collector or the
 legacy recursive CLI. Subsequent integration must preserve command allowlists,
 vendor validation, evidence freshness, and private output. No live credentials
 or lab transcripts belong in the repository. No production readiness claim.
+
+## Offline LLDP topology increment
+
+`attach_lldp_snapshot` in `nettwin.collect.lldp_snapshot` attaches a
+caller-supplied Cisco detailed LLDP capture or FortiOS LLDP summary (with
+optional same-device netlink interface evidence) to a version 1 evidence
+envelope. Raw outputs, acquisition outcome, capture time, parser coverage,
+warnings, and individual claims remain in the private evidence payload.
+
+The existing `build_scoped_topology` consumes those claims alongside legacy
+CDP/LLDP sources. Its detailed LLDP bindings must specify
+`reported_chassis_id` as returned by the parser, in addition to the reported
+system name (or chassis ID if there is no system name). These are explicit
+operator-supplied identity mappings, not authenticated LLDP identities.
+There is no name-only fallback. Cisco interface abbreviations are matched
+against the observed interface inventory; ambiguous aliases remain unresolved.
+
+A partial LLDP capture or non-fresh FortiOS netlink mapping cannot establish
+a reciprocal-fresh link. The sanitized cross-vendor tests cover two
+FortiGates with the same hostname but different chassis IDs, ambiguous
+bindings, missing/failed mapping, stale/future mapping, and envelope
+serialization. This is offline integration only; live collection, automatic
+identity binding, REST transport, and full seven-device PNETLab validation
+are still pending. No new CLI input or live transport is introduced here.
