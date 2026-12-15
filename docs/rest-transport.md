@@ -48,8 +48,9 @@ checks a valid trusted connection, and rejects both an untrusted CA and a
 trusted certificate with a mismatched IP SAN. It skips if OpenSSL is absent.
 No real network equipment is contacted by these tests.
 
-FortiOS and IOS-XE API profile definitions, version-specific endpoint and
-schema verification, normalization to the evidence envelope, CLI selection,
-and live PNETLab testing are separate next increments. The existing lab's
+The experimental [FortiOS monitor adapter](fortios-rest-adapter.md) now
+defines a candidate resource map and normalizes acquired responses into an
+offline evidence envelope. FortiOS version-specific verification, IOS-XE API
+profiles, CLI selection, and live PNETLab testing remain separate next increments. The existing lab's
 single reachable IOS seed does not by itself provide HTTPS access to internal
 devices. A separately authorized reachable management path is required.

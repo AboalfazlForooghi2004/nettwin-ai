@@ -10,6 +10,7 @@ from typing import Literal
 from pydantic import AwareDatetime, BaseModel, ConfigDict
 
 from nettwin.collect.evidence import EvidenceEnvelope, EvidenceStatus
+from nettwin.collect.fortios_rest import FORTIOS_REST_INTERFACES, is_fortios_rest
 from nettwin.collect.normalized_facts import EvidenceRef, NetworkFacts, normalize_facts
 
 
@@ -96,6 +97,8 @@ def _addresses(envelope: EvidenceEnvelope) -> tuple[AddressFact, ...]:
         "cisco_ios": "show ip interface brief",
         "fortigate_fortios": "get system interface",
     }[vendor]
+    if is_fortios_rest(envelope):
+        section = FORTIOS_REST_INTERFACES
     coverage = envelope.sections.get(section)
     if coverage is None or coverage.status != EvidenceStatus.OBSERVED:
         return ()

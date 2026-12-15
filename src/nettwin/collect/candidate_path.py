@@ -9,6 +9,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from nettwin.collect.digital_twin import Freshness, ScopedDevice, build_twin
 from nettwin.collect.evidence import EvidenceEnvelope
+from nettwin.collect.fortios_rest import is_fortios_rest
 from nettwin.collect.normalized_facts import EvidenceRef, RouteFact
 from nettwin.collect.scoped_topology import (
     NeighborBinding,
@@ -158,6 +159,8 @@ def trace_candidate(
             return stop("ambiguous_destination_address")
 
         vendor = device.facts.vendor
+        if is_fortios_rest(native[key]):
+            return stop("rest_route_candidate_not_supported")
         if vendor == "linux":
             route_section = "routes_v4" if dst.version == 4 else "routes_v6"
             interface_section = "links"

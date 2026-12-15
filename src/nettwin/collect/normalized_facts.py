@@ -7,6 +7,11 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict
 
 from nettwin.collect.evidence import EvidenceEnvelope, EvidenceStatus
+from nettwin.collect.fortios_rest import (
+    FORTIOS_REST_INTERFACES,
+    FORTIOS_REST_ROUTES,
+    is_fortios_rest,
+)
 
 
 class EvidenceRef(BaseModel):
@@ -106,10 +111,13 @@ def normalize_facts(envelope: EvidenceEnvelope) -> NetworkFacts:
                 limitations.append(f"{section}: invalid row {index}")
 
     vendor = envelope.vendor
+    rest = is_fortios_rest(envelope)
     interface_section = {
         "linux": "links", "cisco_ios": "show ip interface brief",
         "fortigate_fortios": "get system interface",
     }[vendor]
+    if rest:
+        interface_section = FORTIOS_REST_INTERFACES
     for row, ref in rows(interface_section, "interfaces"):
         name = _text(row.get("ifname" if vendor == "linux" else "name"))
         if name is None:
@@ -117,7 +125,9 @@ def normalize_facts(envelope: EvidenceEnvelope) -> NetworkFacts:
             continue
         # FortiOS administrative enable and IOS protocol labels are not
         # independent proof of operational link state.
-        raw = _text(row.get("operstate")) if vendor == "linux" else None
+        raw = _text(row.get("operstate")) if vendor == "linux" else (
+            _text(row.get("oper_state")) if rest else None
+        )
         state = raw.lower() if raw and raw.lower() in {"up", "down"} else "unknown"
         interfaces.append(InterfaceFact(name=name, oper_state=state, evidence=ref))
 
@@ -126,6 +136,9 @@ def normalize_facts(envelope: EvidenceEnvelope) -> NetworkFacts:
         "cisco_ios": (("show ip route", 4),),
         "fortigate_fortios": (("get router info routing-table all", 4),),
     }[vendor]
+    if rest:
+        route_sections = ((FORTIOS_REST_ROUTES, 4),)
+        limitations.append("REST monitor routes are experimental inventory, not candidate forwarding evidence")
     for section, family in route_sections:
         for row, ref in rows(section, "routes"):
             prefix = _prefix(row.get("dst" if vendor == "linux" else "prefix"), family)

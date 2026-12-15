@@ -98,6 +98,11 @@ _GAP_GUIDANCE: dict[str, tuple[str, str, str]] = {
         "ROUTING_CONTEXT_UNKNOWN", "At least one matching observed route lacks a table identifier.",
         "Collect explicit table or VRF provenance; do not assume the default table.",
     ),
+    "rest_route_candidate_not_supported": (
+        "REST_ROUTE_PROFILE_EXPERIMENTAL",
+        "REST monitor observations are available for inventory but not approved for candidate path analysis.",
+        "Validate the firmware-specific routing table coverage, VRF provenance and adjacency evidence in the authorized lab.",
+    ),
     "route_evidence_not_fresh": (
         "ROUTE_EVIDENCE_NOT_FRESH", "Routing evidence is absent, stale or not time-qualified.",
         "Recollect the routing table with verified capture timestamps.",
