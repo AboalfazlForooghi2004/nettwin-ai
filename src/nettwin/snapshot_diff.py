@@ -59,6 +59,10 @@ def compare_snapshots(before: dict, after: dict, *, configuration: bool = False)
             raise ValueError("missing snapshot sections")
     changes = {}
     for name in COMMANDS:
+        # Two pre-bridge version-1 snapshots retain their historical comparison
+        # boundary. A section present on only one side is still unknown.
+        if name == "bridge_vlans" and all(name not in s["sections"] for s in (before, after)):
+            continue
         left, right = (s["sections"].get(name) for s in (before, after))
         if not all(isinstance(s, dict) and s.get("status") == "ok" for s in (left, right)):
             changes[name] = {"status": "unknown", "reason": "missing or incomplete evidence"}
