@@ -185,7 +185,11 @@ def parse_system_interface(text: str) -> tuple[list[FortiosInterface], list[str]
         if current is not None:
             interfaces.append(current)
 
-    for raw in text.splitlines():
+    # Older FortiOS prints multiple key/value fields on one line. Split only
+    # at whitespace followed by a field label, preserving IPv4 address/mask.
+    lines = (part for raw in text.splitlines() for part in
+             re.split(r"\s+(?=[A-Za-z0-9_-]+\s*:)", raw.strip()))
+    for raw in lines:
         line = raw.strip()
         if not line:
             continue
