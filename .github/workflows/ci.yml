@@ -49,6 +49,16 @@ jobs:
       - run: sudo apt-get update && sudo apt-get install -y iproute2 nftables
       - run: python -m pip install -e .
       - run: bash scripts/linux_namespace_smoke.sh
+  ovsdb-smoke:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: sudo apt-get update && sudo apt-get install -y openvswitch-switch
+      - run: python -m pip install -e .
+      - run: bash scripts/ovsdb_smoke.sh
   package-smoke:
     runs-on: ubuntu-latest
     steps:
