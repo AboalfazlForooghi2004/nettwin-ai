@@ -14,6 +14,7 @@ from nettwin.collect.evidence import EvidenceEnvelope, EvidenceStatus
 from nettwin.collect.fortios_rest import FORTIOS_REST_INTERFACES, is_fortios_rest
 from nettwin.collect.linux_context import LinuxRoutingContext, linux_routing_context
 from nettwin.collect.linux_l2 import LinuxL2Context, linux_l2_context
+from nettwin.collect.linux_tunnels import LinuxTunnelContext, linux_tunnel_context
 from nettwin.collect.normalized_facts import EvidenceRef, NetworkFacts, normalize_facts
 from nettwin.collect.ovs_evidence import OvsDatabaseContext, OvsEvidence, normalize_ovs
 
@@ -49,6 +50,7 @@ class ScopedDevice(BaseModel):
     freshness: tuple[SectionFreshness, ...]
     linux_routing: LinuxRoutingContext | None = None
     linux_l2: LinuxL2Context | None = None
+    linux_tunnels: LinuxTunnelContext | None = None
 
 
 class AddressOwner(BaseModel):
@@ -200,6 +202,7 @@ def build_twin(
             freshness=_freshness(envelope, evaluated_at, max_age),
             linux_routing=linux_routing_context(envelope) if envelope.vendor == "linux" else None,
             linux_l2=linux_l2_context(envelope) if envelope.vendor == "linux" else None,
+            linux_tunnels=linux_tunnel_context(envelope) if envelope.vendor == "linux" else None,
         ))
         for address in addresses:
             owner = AddressOwner(
