@@ -15,6 +15,7 @@ from nettwin.collect.fortios_rest import FORTIOS_REST_INTERFACES, is_fortios_res
 from nettwin.collect.linux_context import LinuxRoutingContext, linux_routing_context
 from nettwin.collect.linux_l2 import LinuxL2Context, linux_l2_context
 from nettwin.collect.normalized_facts import EvidenceRef, NetworkFacts, normalize_facts
+from nettwin.collect.ovs_evidence import OvsDatabaseContext, OvsEvidence, normalize_ovs
 
 
 class Freshness(StrEnum):
@@ -67,11 +68,22 @@ class AddressReuse(BaseModel):
     classification: Literal["review_required"] = "review_required"
 
 
+class ScopedOvsDatabase(BaseModel):
+    """Independent database scope, never merged into a Linux namespace by name."""
+
+    model_config = ConfigDict(frozen=True)
+    device_id: str
+    database_scope_id: str
+    facts: OvsDatabaseContext
+    freshness: SectionFreshness
+
+
 class DigitalTwin(BaseModel):
     model_config = ConfigDict(frozen=True)
     evaluated_at: AwareDatetime
     devices: tuple[ScopedDevice, ...]
     address_reuse: tuple[AddressReuse, ...]
+    ovs_databases: tuple[ScopedOvsDatabase, ...] = ()
     limitations: tuple[str, ...]
 
 
@@ -167,6 +179,7 @@ def _addresses(envelope: EvidenceEnvelope) -> tuple[AddressFact, ...]:
 
 def build_twin(
     envelopes: list[EvidenceEnvelope], *, evaluated_at: datetime, max_age: timedelta,
+    ovs_evidence: list[OvsEvidence] | None = None,
 ) -> DigitalTwin:
     """Keep device/scope identity separate; require explicit time and age policy."""
     if evaluated_at.utcoffset() is None:
@@ -199,8 +212,32 @@ def build_twin(
         AddressReuse(address=address, owners=tuple(group[k] for k in sorted(group)))
         for address, group in sorted(owners.items()) if len(group) > 1
     )
+    ovs_databases = []
+    seen_ovs = set()
+    for capture in sorted(ovs_evidence or [], key=lambda e: (e.device_id, e.database_scope_id)):
+        key = (capture.device_id, capture.database_scope_id)
+        if key in seen_ovs:
+            raise ValueError("duplicate device and database scope; select a capture explicitly")
+        seen_ovs.add(key)
+        observed_at = capture.observed_at
+        if capture.status != EvidenceStatus.OBSERVED:
+            status = Freshness.NOT_OBSERVED
+        elif observed_at is None:
+            status = Freshness.UNKNOWN
+        elif observed_at > evaluated_at:
+            status = Freshness.FUTURE
+        elif evaluated_at - observed_at > max_age:
+            status = Freshness.STALE
+        else:
+            status = Freshness.FRESH
+        ovs_databases.append(ScopedOvsDatabase(
+            device_id=capture.device_id, database_scope_id=capture.database_scope_id,
+            facts=normalize_ovs(capture),
+            freshness=SectionFreshness(section="ovsdb", status=status, observed_at=observed_at),
+        ))
     return DigitalTwin(
         evaluated_at=evaluated_at, devices=tuple(devices), address_reuse=reuse,
+        ovs_databases=tuple(ovs_databases),
         limitations=(
             "caller-supplied identity and scope are not independently attested",
             "address reuse is not proof of collision, adjacency or shared routing domain",
