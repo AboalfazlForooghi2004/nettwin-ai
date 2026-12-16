@@ -16,6 +16,8 @@ from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, field_validato
 from nettwin.collect.evidence import EvidenceStatus
 from nettwin.collect.normalized_facts import EvidenceRef
 from nettwin.ovs_snapshot import valid_ovs_tables
+from nettwin.collect.ovs_topology import PatchPair, patch_pairs
+from nettwin.collect.ovs_tunnels import TunnelOptions, interpret_options
 
 _MODES = {"access", "trunk", "native-tagged", "native-untagged", "dot1q-tunnel"}
 
@@ -68,6 +70,8 @@ class OvsInterface(BaseModel):
     admin_state: Literal["up", "down"] | None = None
     link_state: Literal["up", "down"] | None = None
     evidence: EvidenceRef
+    patch_peer: str | None = None
+    tunnel: TunnelOptions | None = None
 
 
 class OvsRelation(BaseModel):
@@ -90,6 +94,7 @@ class OvsDatabaseContext(BaseModel):
     bridge_ports: tuple[OvsRelation, ...]
     port_interfaces: tuple[OvsRelation, ...]
     limitations: tuple[str, ...]
+    patch_connections: tuple[PatchPair, ...] = ()
 
 
 def _timestamp(value: object) -> datetime | None:
@@ -212,10 +217,16 @@ def _port(row, ref) -> OvsPort:
 
 
 def _interface(row, ref) -> OvsInterface:
+    kind = _string(row["type"])
+    options = row.get("selected_options", {})
+    peer = options.get("peer") if kind == "patch" else None
     return OvsInterface(
         uuid=_uuid(row["_uuid"]), name=_name(row["name"]), interface_type=_string(row["type"]),
         ofport=_optional(row["ofport"], _ofport), admin_state=_optional(row["admin_state"], _state),
         link_state=_optional(row["link_state"], _state), evidence=ref,
+        patch_peer=_name(peer) if peer is not None else None,
+        tunnel=interpret_options(kind, options) if kind in ("vxlan", "geneve")
+        and "selected_options" in row else None,
     )
 
 
@@ -281,7 +292,7 @@ def normalize_ovs(evidence: OvsEvidence) -> OvsDatabaseContext:
     limitations = [
         "database scope and local socket are supplied by the caller, not namespace identity attestation",
         "OVSDB configuration and status are not proof of installed datapath flows or packet delivery",
-        "no Linux link, tunnel endpoint, OpenFlow, controller or cross-database relation is inferred",
+        "no Linux link, remote tunnel peer, OpenFlow, controller or cross-database relation is inferred",
         "port VLAN fields are inventory; empty sets and schema defaults do not prove forwarding",
     ]
     tables = evidence.source_payload.get("tables")
@@ -321,9 +332,11 @@ def normalize_ovs(evidence: OvsEvidence) -> OvsDatabaseContext:
         mode = port.vlan_mode or port.schema_default_mode
         if (mode == "access" and (port.tag is None or port.trunks)) or (mode == "trunk" and port.tag is not None):
             limitations.append(f"{port.evidence.pointer}: reported access/trunk fields conflict")
-    return OvsDatabaseContext(
+    context = OvsDatabaseContext(
         root_uuid=root_uuid, ovs_version=root_version, root_evidence=root_ref, root_bridge_ids=root_bridges,
         bridges=tuple(bridges[key] for key in sorted(bridges)), ports=tuple(ports[key] for key in sorted(ports)),
         interfaces=tuple(interfaces[key] for key in sorted(interfaces)), bridge_ports=bridge_ports,
         port_interfaces=port_interfaces, limitations=tuple(limitations),
     )
+    peers = {item.uuid: item.patch_peer for item in context.interfaces if item.patch_peer is not None}
+    return context.model_copy(update={"patch_connections": patch_pairs(context, peers)})

@@ -4,8 +4,10 @@ from __future__ import annotations
 from collections import Counter
 from collections.abc import Mapping
 from dataclasses import dataclass
+from typing import TYPE_CHECKING
 
-from nettwin.collect.ovs_evidence import OvsDatabaseContext
+if TYPE_CHECKING:
+    from nettwin.collect.ovs_evidence import OvsDatabaseContext
 
 
 @dataclass(frozen=True)
