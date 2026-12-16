@@ -57,12 +57,19 @@ def valid_ovs_tables(tables: object) -> bool:
     """The selected column profile is exact; unrelated columns are not accepted."""
     return isinstance(tables, dict) and set(tables) == set(OVS_COLUMNS) and all(
         isinstance(tables[name], list) and all(
-            isinstance(row, dict) and set(row) == set(columns) for row in tables[name]
+            isinstance(row, dict) and (
+                set(row) == set(columns) or (
+                    name == "Interface" and set(row) == set(columns) | {"selected_options"}
+                    and isinstance(row["selected_options"], dict)
+                    and all(isinstance(k, str) and isinstance(v, str)
+                            for k, v in row["selected_options"].items())
+                )
+            ) for row in tables[name]
         ) for name, columns in OVS_COLUMNS.items()
     )
 
 
-def _decode_reply(body: bytes) -> dict:
+def _decode_reply(body: bytes, *, include_options: bool = False) -> dict:
     value = json.loads(
         body.decode("utf-8"), object_pairs_hook=_unique_pairs,
         parse_constant=_reject_constant, parse_float=_finite_float,
@@ -74,12 +81,40 @@ def _decode_reply(body: bytes) -> dict:
         if not isinstance(result, dict) or set(result) != {"rows"}:
             raise ValueError("OVSDB select operation did not succeed")
         tables[name] = result["rows"]
+    if include_options:
+        if not isinstance(tables["Interface"], list):
+            raise ValueError("invalid interface rows")
+        for row in tables["Interface"]:
+            if not isinstance(row, dict) or "options" not in row or "type" not in row:
+                raise ValueError("missing interface options")
+            raw = row.pop("options")
+            if not isinstance(raw, list) or len(raw) != 2 or raw[0] != "map":
+                raise ValueError("invalid options map")
+            if not isinstance(raw[1], list):
+                raise ValueError("invalid options entries")
+            seen = set()
+            allowed = {"peer"} if row["type"] == "patch" else (
+                {"local_ip", "remote_ip", "key", "in_key", "out_key", "dst_port"}
+                if row["type"] in ("vxlan", "geneve") else set()
+            )
+            clean = {}
+            for pair in raw[1]:
+                if (not isinstance(pair, list) or len(pair) != 2
+                        or not all(isinstance(item, str) for item in pair)):
+                    raise ValueError("invalid options entry")
+                key, value = pair
+                if key in seen:
+                    raise ValueError("duplicate options key")
+                seen.add(key)
+                if key in allowed and len(value) <= 255 and value.isprintable():
+                    clean[key] = value
+            row["selected_options"] = clean
     if not valid_ovs_tables(tables):
         raise ValueError("unexpected OVSDB table or column shape")
     return tables
 
 
-def collect_ovs_snapshot(socket_path: str, *, timeout: int = 10) -> dict[str, Any]:
+def collect_ovs_snapshot(socket_path: str, *, timeout: int = 10, include_options: bool = False) -> dict[str, Any]:
     """Read a fixed column profile using one local, abort-protected query.
 
     No remote endpoint, fallback, discovery, credentials, controller flows,
@@ -90,7 +125,7 @@ def collect_ovs_snapshot(socket_path: str, *, timeout: int = 10) -> dict[str, An
     if type(timeout) is not int or not 1 <= timeout <= 60:
         raise ValueError("OVSDB timeout must be an integer from 1 to 60")
     transaction = ["Open_vSwitch", *(
-        {"op": "select", "table": table, "where": [], "columns": list(columns)}
+        {"op": "select", "table": table, "where": [], "columns": list(columns) + (["options"] if include_options and table == "Interface" else [])}
         for table, columns in OVS_COLUMNS.items()
     )]
     command = (
@@ -121,7 +156,7 @@ def collect_ovs_snapshot(socket_path: str, *, timeout: int = 10) -> dict[str, An
             snapshot.update(status="too_large")
         else:
             try:
-                tables = _decode_reply(completed.stdout)
+                tables = _decode_reply(completed.stdout, include_options=include_options)
             except (ValueError, RecursionError):
                 snapshot.update(status="invalid_response")
             else:
