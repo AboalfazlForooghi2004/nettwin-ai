@@ -15,9 +15,9 @@ from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, field_validato
 
 from nettwin.collect.evidence import EvidenceStatus
 from nettwin.collect.normalized_facts import EvidenceRef
-from nettwin.ovs_snapshot import valid_ovs_tables
 from nettwin.collect.ovs_topology import PatchPair, patch_pairs
 from nettwin.collect.ovs_tunnels import TunnelOptions, interpret_options
+from nettwin.ovs_snapshot import valid_ovs_tables
 
 _MODES = {"access", "trunk", "native-tagged", "native-untagged", "dot1q-tunnel"}
 
