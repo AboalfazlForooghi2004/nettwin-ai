@@ -41,6 +41,8 @@ class TestRestTransportTLS(unittest.TestCase):
                 "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "1",
                 "-subj", "/CN=fixture-ca", "-keyout", "ca.key", "-out", "ca.pem",
                 "-addext", "basicConstraints=critical,CA:TRUE",
+                "-addext", "keyUsage=critical,keyCertSign,cRLSign",
+                "-addext", "subjectKeyIdentifier=hash",
             )
             for label, ip in (("matching", "127.0.0.1"), ("mismatch", "127.0.0.2")):
                 openssl(
@@ -48,7 +50,12 @@ class TestRestTransportTLS(unittest.TestCase):
                     "-keyout", f"{label}.key", "-out", f"{label}.csr",
                 )
                 (root / f"{label}.ext").write_text(
-                    f"subjectAltName=IP:{ip}\nextendedKeyUsage=serverAuth\n", encoding="ascii",
+                    "basicConstraints=critical,CA:FALSE\n"
+                    "keyUsage=critical,digitalSignature,keyEncipherment\n"
+                    "subjectKeyIdentifier=hash\n"
+                    "authorityKeyIdentifier=keyid:always\n"
+                    f"subjectAltName=IP:{ip}\nextendedKeyUsage=serverAuth\n",
+                    encoding="ascii",
                 )
                 openssl(
                     "x509", "-req", "-in", f"{label}.csr", "-CA", "ca.pem", "-CAkey", "ca.key",
