@@ -1,0 +1,159 @@
+{
+  "schema_version": 1,
+  "envelopes": [
+    {
+      "schema_version": 1,
+      "vendor": "cisco_ios",
+      "device_id": "r1",
+      "scope_id": "synthetic-lab",
+      "sections": {
+        "show ip interface brief": {
+          "status": "observed",
+          "observed_at": "2026-01-01T00:00:00Z"
+        },
+        "show ip route": {
+          "status": "observed",
+          "observed_at": "2026-01-01T00:00:00Z"
+        },
+        "show cdp neighbors": {
+          "status": "observed",
+          "observed_at": "2026-01-01T00:00:00Z"
+        }
+      },
+      "source_payload": {
+        "interfaces": [
+          {
+            "name": "p1",
+            "ip_address": "192.0.2.1"
+          }
+        ],
+        "routes": [
+          {
+            "prefix": "203.0.113.0/24",
+            "vrf": "0",
+            "protocol": "static",
+            "next_hops": [
+              {
+                "next_hop": "192.0.2.2",
+                "outgoing_interface": "p1"
+              }
+            ]
+          }
+        ],
+        "cdp_neighbors": [
+          {
+            "local_interface": "p1",
+            "device_id": "fw1",
+            "port_id": "p1"
+          }
+        ]
+      }
+    },
+    {
+      "schema_version": 1,
+      "vendor": "fortigate_fortios",
+      "device_id": "fw1",
+      "scope_id": "synthetic-lab",
+      "sections": {
+        "get system interface": {
+          "status": "observed",
+          "observed_at": "2026-01-01T00:00:00Z"
+        },
+        "get router info routing-table all": {
+          "status": "observed",
+          "observed_at": "2026-01-01T00:00:00Z"
+        },
+        "get system lldp neighbors": {
+          "status": "observed",
+          "observed_at": "2026-01-01T00:00:00Z"
+        }
+      },
+      "source_payload": {
+        "interfaces": [
+          {
+            "name": "p1",
+            "ip_addresses": [
+              "192.0.2.2/24"
+            ]
+          }
+        ],
+        "routes": [
+          {
+            "prefix": "203.0.113.0/24",
+            "vrf": "0",
+            "protocol": "static",
+            "next_hop": "192.0.2.1",
+            "interface": "p1"
+          }
+        ],
+        "lldp_neighbors": [
+          {
+            "local_interface": "p1",
+            "remote_device": "r1",
+            "remote_interface": "p1"
+          }
+        ]
+      }
+    }
+  ],
+  "bindings": [
+    {
+      "observer": {
+        "device_id": "r1",
+        "scope_id": "synthetic-lab"
+      },
+      "reported_name": "fw1",
+      "target": {
+        "device_id": "fw1",
+        "scope_id": "synthetic-lab"
+      }
+    },
+    {
+      "observer": {
+        "device_id": "fw1",
+        "scope_id": "synthetic-lab"
+      },
+      "reported_name": "r1",
+      "target": {
+        "device_id": "r1",
+        "scope_id": "synthetic-lab"
+      }
+    }
+  ],
+  "selections": [
+    {
+      "device": {
+        "device_id": "r1",
+        "scope_id": "synthetic-lab"
+      },
+      "table": "0"
+    },
+    {
+      "device": {
+        "device_id": "fw1",
+        "scope_id": "synthetic-lab"
+      },
+      "table": "0"
+    }
+  ],
+  "start": {
+    "device_id": "r1",
+    "scope_id": "synthetic-lab"
+  },
+  "destination": "203.0.113.7",
+  "evaluated_at": "2026-01-01T00:00:00Z",
+  "max_age_seconds": 60,
+  "max_hops": 16,
+  "next_hop_change": {
+    "device": {
+      "device_id": "r1",
+      "scope_id": "synthetic-lab"
+    },
+    "evidence": {
+      "section": "show ip route",
+      "pointer": "/routes/0"
+    },
+    "address": "192.0.2.99",
+    "interface": "p1"
+  }
+}

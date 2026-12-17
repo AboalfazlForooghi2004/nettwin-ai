@@ -68,9 +68,109 @@ def main(argv: list[str] | None = None) -> int:
     diagnosis.add_argument("--explain", action="store_true", help="Send allowlisted diagnostic codes to Cloudflare AI")
     diagnosis.add_argument("--language", choices=["en", "fa"], default="en")
     diagnosis.add_argument("--expected-return-oif", help="Compare return lookup to an explicitly expected interface")
+    candidate = commands.add_parser("candidate-diagnose", help="Analyze a local multi-vendor evidence bundle")
+    candidate.add_argument("bundle", type=Path)
+    scenario = commands.add_parser("candidate-what-if", help="Compare one hypothetical route, link or next-hop change")
+    scenario.add_argument("bundle", type=Path)
+    cisco = commands.add_parser("collect-cisco", help="Experimental authorized-lab Cisco evidence export")
+    cisco.add_argument("--host", required=True)
+    cisco.add_argument("--port", type=int, default=22)
+    cisco.add_argument("--device-id", required=True)
+    cisco.add_argument("--scope-id", required=True)
+    cisco.add_argument("--authorized-lab", action="store_true", required=True)
+    cisco.add_argument("-o", "--output", type=Path, required=True)
+    fortios = commands.add_parser("collect-fortios", help="Experimental authorized-lab direct SSH exec")
+    fortios.add_argument("--host", required=True)
+    fortios.add_argument("--port", type=int, default=22)
+    fortios.add_argument("--device-id", required=True)
+    fortios.add_argument("--scope-id", required=True)
+    fortios.add_argument("--authorized-lab", action="store_true", required=True)
+    fortios.add_argument("-o", "--output", type=Path, required=True)
+    linux_import = commands.add_parser("evidence-linux", help="Convert a local Linux snapshot")
+    linux_import.add_argument("snapshot", type=Path)
+    linux_import.add_argument("--device-id", required=True)
+    linux_import.add_argument("--scope-id", required=True)
+    linux_import.add_argument("-o", "--output", type=Path, required=True)
+    assemble = commands.add_parser("bundle-build", help="Combine local evidence with explicit analysis settings")
+    assemble.add_argument("manifest", type=Path)
+    assemble.add_argument("evidence", type=Path, nargs="+")
+    assemble.add_argument("-o", "--output", type=Path, required=True)
     args = parser.parse_args(argv)
     if args.command is None:
         print(f"NetTwin AI v{__version__} — startup OK")
+        return 0
+    if args.command in {"evidence-linux", "bundle-build"}:
+        from nettwin.collect.lab_bundle import (
+            assemble_bundle,
+            import_linux_snapshot,
+            write_local_model,
+        )
+
+        try:
+            if args.command == "evidence-linux":
+                model = import_linux_snapshot(
+                    args.snapshot, device_id=args.device_id, scope_id=args.scope_id,
+                )
+            else:
+                model = assemble_bundle(args.manifest, args.evidence)
+            write_local_model(args.output, model)
+        except (OSError, ValueError):
+            print("Local evidence import or bundle assembly failed.", file=sys.stderr)
+            return 1
+        print("Private local output saved.")
+        return 0
+    if args.command == "collect-cisco":
+        from nettwin.collect.cisco_export import collect_cisco_evidence, required_evidence_observed
+        from nettwin.collect.lab_bundle import write_local_model
+
+        try:
+            if args.output.exists() or args.output.is_symlink():
+                raise ValueError("Output already exists.")
+            evidence = collect_cisco_evidence(
+                host=args.host, port=args.port, device_id=args.device_id, scope_id=args.scope_id,
+                username=os.environ.get("NETTWIN_DEVICE_USERNAME", ""),
+                password=os.environ.get("NETTWIN_DEVICE_PASSWORD", ""),
+            )
+            write_local_model(args.output, evidence)
+        except (OSError, ValueError):
+            print("Cisco collection or output failed; check authorized lab access.", file=sys.stderr)
+            return 1
+        print("Private local Cisco evidence saved.")
+        return 0 if required_evidence_observed(evidence) else 2
+    if args.command == "collect-fortios":
+        from nettwin.collect.evidence import EvidenceStatus
+        from nettwin.collect.fortios_direct import collect_fortios_direct
+        from nettwin.collect.lab_bundle import write_local_model
+        from nettwin.collect.vendor import FORTIGATE_OPTIONAL_COMMANDS
+
+        try:
+            if args.output.exists() or args.output.is_symlink():
+                raise ValueError("Output already exists.")
+            evidence = collect_fortios_direct(
+                host=args.host, port=args.port, device_id=args.device_id, scope_id=args.scope_id,
+                username=os.environ.get("NETTWIN_DEVICE_USERNAME", ""),
+                password=os.environ.get("NETTWIN_DEVICE_PASSWORD", ""),
+            )
+            write_local_model(args.output, evidence)
+        except (OSError, ValueError):
+            print("FortiOS collection or output failed; check authorized lab access.", file=sys.stderr)
+            return 1
+        print("Local FortiOS evidence saved.")
+        return 2 if any(
+            section.status != EvidenceStatus.OBSERVED
+            for name, section in evidence.sections.items()
+            if name not in FORTIGATE_OPTIONAL_COMMANDS
+        ) else 0
+    if args.command in {"candidate-diagnose", "candidate-what-if"}:
+        from nettwin.collect.lab_bundle import analyze_bundle, load_bundle
+
+        try:
+            bundle = load_bundle(args.bundle)
+            report = analyze_bundle(bundle, what_if=args.command == "candidate-what-if")
+        except (OSError, ValueError):
+            print("Invalid or unsupported local evidence bundle.", file=sys.stderr)
+            return 1
+        print(report.model_dump_json(indent=2))
         return 0
     if args.command == "diff":
         try:

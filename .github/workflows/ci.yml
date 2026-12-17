@@ -3,12 +3,14 @@ on:
   push:
   pull_request:
   workflow_call:
+  workflow_dispatch:
 permissions:
   contents: read
 jobs:
   test:
     runs-on: ubuntu-latest
     strategy:
+      fail-fast: false
       matrix:
         python-version: ['3.12', '3.13']
     steps:
@@ -16,10 +18,27 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: ${{ matrix.python-version }}
-      - run: python -m pip install -e '.[dev]'
-      - run: python -m pytest
+      - run: python -m pip install -e '.[dev,collect,progress]'
       - run: python -m ruff check .
+      - run: python -m pytest
       - run: python scripts/linux_beta_demo.py
+      - run: python scripts/lab_demo.py --no-llm
+      - run: python scripts/discover_recursive.py --seed 192.0.2.1 --dry-run --no-progress
+      - name: Ensure both Linux and vendor suites are collected
+        run: |
+          python - <<'PY'
+          import re
+          import subprocess
+          import sys
+
+          out = subprocess.run(
+              [sys.executable, "-m", "pytest", "--collect-only", "-q"],
+              capture_output=True, text=True, check=True,
+          ).stdout
+          total = sum(int(m.group(1)) for m in re.finditer(r":\s*(\d+)\s*$", out, re.M))
+          print(f"collected: {total}")
+          assert total > 300, f"only {total} tests collected"
+          PY
   namespace-smoke:
     runs-on: ubuntu-latest
     steps:
@@ -30,6 +49,16 @@ jobs:
       - run: sudo apt-get update && sudo apt-get install -y iproute2 nftables
       - run: python -m pip install -e .
       - run: bash scripts/linux_namespace_smoke.sh
+  ovsdb-smoke:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: sudo apt-get update && sudo apt-get install -y openvswitch-switch
+      - run: python -m pip install -e .
+      - run: bash scripts/ovsdb_smoke.sh
   package-smoke:
     runs-on: ubuntu-latest
     steps:
@@ -44,4 +73,9 @@ jobs:
           cd /tmp
           /tmp/nettwin-wheel/bin/nettwin --version
           /tmp/nettwin-wheel/bin/nettwin --help
+          /tmp/nettwin-wheel/bin/nettwin candidate-diagnose "$GITHUB_WORKSPACE/examples/multivendor-lab.json" > /tmp/diagnosis.json
+          /tmp/nettwin-wheel/bin/nettwin candidate-what-if "$GITHUB_WORKSPACE/examples/multivendor-lab.json" > /tmp/what-if.json
+          /tmp/nettwin-wheel/bin/nettwin candidate-what-if "$GITHUB_WORKSPACE/examples/multivendor-link-outage.json" > /tmp/link-outage.json
+          /tmp/nettwin-wheel/bin/nettwin candidate-what-if "$GITHUB_WORKSPACE/examples/multivendor-next-hop.json" > /tmp/next-hop.json
+          /tmp/nettwin-wheel/bin/python -c 'import json; assert json.load(open("/tmp/diagnosis.json"))["path"]["status"] == "candidate_loop"; assert json.load(open("/tmp/what-if.json"))["hypothetical_after"]["path"]["status"] == "no_observed_route"; assert json.load(open("/tmp/link-outage.json"))["hypothetical_after"]["path"]["status"] == "hypothetical_link_unavailable"; assert json.load(open("/tmp/next-hop.json"))["hypothetical_after"]["path"]["status"] == "insufficient_evidence"'
           /tmp/nettwin-wheel/bin/python "$GITHUB_WORKSPACE/scripts/wheel_mcp_smoke.py"

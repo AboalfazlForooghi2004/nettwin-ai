@@ -4,7 +4,7 @@ Evidence-driven network intelligence and troubleshooting platform.
 
 NetTwin AI loads a modeled network topology, diagnoses connectivity problems
 between endpoints, explains findings with structured evidence, and evaluates
-hypothetical changes — all without touching real devices.
+hypothetical changes — using modeled evidence. Optional device collection is a separate workflow.
 
 ## Linux Network Doctor (v0.2.0 beta 2)
 
@@ -19,6 +19,23 @@ Run `python scripts/linux_beta_demo.py` for an offline before/after incident.
 See [Linux beta scope](docs/linux-beta.md) and [diagnostic semantics](docs/linux-diagnosis.md).
 Optional `--explain --language fa` sends only allowlisted diagnostic codes to Cloudflare.
 No AI credentials are needed for deterministic analysis.
+
+## Multi-vendor collectors (experimental)
+
+The Linux CLI and Cisco IOS / FortiOS collectors coexist, but their evidence
+schemas remain separate. Unified cross-vendor packet-path analysis is not
+implemented. Use the offline dry run to inspect the discovery workflow:
+
+```bash
+pip install -e ".[dev,collect,progress]"
+python scripts/discover_recursive.py --seed 192.0.2.1 --dry-run --no-progress
+```
+
+See [platform support and limitations](docs/multivendor-support.md).
+Live SSH collection is experimental and requires an authorized isolated
+lab, preverified known_hosts entries, and completion of the security review.
+Live nested SSH is disabled until independent per-hop host-key verification exists. Do not use production
+credentials or commit collected evidence.
 
 ## Principles
 
@@ -165,3 +182,9 @@ Python package version `0.2.0b2` corresponds to Git tag `v0.2.0-beta.2`.
 Download the wheel and SHA-256 checksum from GitHub Releases after successful
 publication. No PyPI upload is configured. Live Cloudflare inference is
 optional and tracked separately from deterministic Linux beta validation.
+
+### Experimental multi-vendor offline lab
+
+See [local lab instructions](docs/local-multivendor-lab.md) for the synthetic
+candidate diagnosis and route-removal comparison. These commands do not connect
+to devices or use external AI. Live lab acceptance remains pending.

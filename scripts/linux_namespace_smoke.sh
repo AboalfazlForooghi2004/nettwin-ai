@@ -175,3 +175,37 @@ nat = json.loads((directory / "nat.json").read_text())
 assert ct["status"] == "modeled_drop", ct
 assert any(s["kind"] == "dnat" for s in nat["statements"]), nat
 PY
+
+# Validate bridge/VLAN inventory using the same disposable namespace.
+# These setup commands are test fixtures, not operations performed by NetTwin.
+sudo ip -n "$ns" link add br-nettwin type bridge vlan_filtering 1
+sudo ip -n "$ns" link add dummy2 type dummy
+sudo ip -n "$ns" link set dummy2 master br-nettwin
+sudo ip -n "$ns" link set br-nettwin up
+sudo ip -n "$ns" link set dummy2 up
+sudo ip netns exec "$ns" bridge vlan add dev dummy2 vid 120 pvid untagged
+sudo ip netns exec "$ns" bridge vlan add dev dummy2 vid 130
+sudo ip -n "$ns" link add link dummy1 name dummy1.120 type vlan id 120
+sudo ip -n "$ns" link set dummy1.120 up
+sudo ip netns exec "$ns" "$python" -m nettwin.main snapshot -o "$work/bridge-vlans.json"
+sudo "$python" - "$work/bridge-vlans.json" <<'PY'
+import json
+import sys
+from pathlib import Path
+
+from nettwin.collect.evidence import EvidenceStatus, from_linux
+from nettwin.collect.linux_l2 import linux_l2_context
+
+snapshot = json.loads(Path(sys.argv[1]).read_text())
+envelope = from_linux(snapshot, device_id="ci-host", scope_id="disposable-ci-namespace")
+assert envelope.sections["bridge_vlans"].status == EvidenceStatus.OBSERVED
+context = linux_l2_context(envelope)
+assert any(b.interface == "br-nettwin" and b.vlan_filtering is True for b in context.bridges), context
+assert any(p.interface == "dummy2" and p.bridge == "br-nettwin" for p in context.ports), context
+assert any(v.interface == "dummy1.120" and v.vlan_id == 120 for v in context.vlan_interfaces), context
+assert any(v.interface == "dummy2" and v.bridge == "br-nettwin" and v.vlan_start == 120
+           and v.pvid and v.egress_untagged for v in context.bridge_vlans), context
+assert any(v.interface == "dummy2" and v.bridge == "br-nettwin" and v.vlan_start == 130
+           and not v.pvid and not v.egress_untagged for v in context.bridge_vlans), context
+print("Bridge and VLAN inventory validated with actual kernel-generated JSON")
+PY
