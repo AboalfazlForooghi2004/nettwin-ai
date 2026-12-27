@@ -28,6 +28,7 @@ REQUIRED_TOOLS = {
     "simulate_link_failure",
     "diagnose_linux",
     "compare_linux_snapshots",
+    "demo_multivendor",
 }
 
 
@@ -82,7 +83,7 @@ def test_all_required_tools_registered(healthy_server) -> None:
     tools = list_tools(server)
     names = {tool.name for tool in tools}
     assert names == REQUIRED_TOOLS == READ_ONLY_TOOLS
-    assert len(tools) == 10
+    assert len(tools) == 11
     for tool in tools:
         assert tool.description, f"{tool.name} has no description"
 
@@ -624,3 +625,22 @@ def test_packaged_default_independent_of_cwd(tmp_path, monkeypatch):
     monkeypatch.setattr(module, "create_server", stub_create)
     assert mcp_main() == 0
     assert len(captured[0].devices) == 4
+
+
+@pytest.mark.parametrize("scenario,status", [
+    ("diagnosis", "candidate_loop"), ("route_removal", "no_observed_route"),
+])
+def test_multivendor_synthetic_demo(healthy_server, scenario, status):
+    server, _ = healthy_server
+    body = payload(call(server, "demo_multivendor", {"scenario": scenario}))
+    assert body["ok"] is True
+    assert body["summary"] == "Synthetic multi-vendor replay only"
+    report = body["report"]
+    path = report["path"] if scenario == "diagnosis" else report["hypothetical_after"]["path"]
+    assert path["status"] == status
+
+
+def test_multivendor_demo_has_no_evidence_or_path_arguments(healthy_server):
+    server, _ = healthy_server
+    tool = next(item for item in list_tools(server) if item.name == "demo_multivendor")
+    assert set(tool.input_schema["properties"]) == {"scenario"}

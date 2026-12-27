@@ -20,7 +20,7 @@ async def scenario() -> None:
             await session.initialize()
             tools = await session.list_tools()
             names = {tool.name for tool in tools.tools}
-            assert {"diagnose_linux", "compare_linux_snapshots"} <= names, names
+            assert {"diagnose_linux", "compare_linux_snapshots", "demo_multivendor"} <= names, names
             result = await session.call_tool("diagnose_linux", {
                 "snapshot": {"schema_version": 1, "scope": "current-network-namespace",
                              "sections": {}},
@@ -29,6 +29,9 @@ async def scenario() -> None:
             })
             assert not result.is_error, result
             assert result.structured_content["report"]["status"] == "incomplete", result
+            demo = await session.call_tool("demo_multivendor", {"scenario": "route_removal"})
+            assert not demo.is_error, demo
+            assert demo.structured_content["report"]["hypothetical_after"]["path"]["status"] == "no_observed_route"
     print("Installed MCP stdio smoke passed")
 
 

@@ -11,8 +11,9 @@ from typing import Any
 
 SCHEMA_VERSION = 1
 COMMANDS: dict[str, tuple[str, ...]] = {
-    "links": ("ip", "-j", "link", "show"),
+    "links": ("ip", "-j", "-d", "link", "show"),
     "addresses": ("ip", "-j", "address", "show"),
+    "bridge_vlans": ("bridge", "-j", "vlan", "show"),
     "routes_v4": ("ip", "-j", "-4", "route", "show", "table", "all"),
     "routes_v6": ("ip", "-j", "-6", "route", "show", "table", "all"),
     "rules_v4": ("ip", "-j", "-4", "rule", "show"),

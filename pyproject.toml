@@ -24,6 +24,17 @@ dev = [
     "ruff>=0.4",
 ]
 
+# Opt-in collector dependencies; legacy device compatibility requires review.
+collect = [
+    "netmiko[par4]>=4.8,<5",
+]
+progress = [
+    "rich>=13.0",
+]
+cli = [
+    "nettwin-ai[collect,progress]",
+]
+
 [project.scripts]
 nettwin = "nettwin.main:main"
 nettwin-mcp = "nettwin.mcp_server.server:main"
@@ -32,7 +43,7 @@ nettwin-mcp = "nettwin.mcp_server.server:main"
 where = ["src"]
 
 [tool.setuptools.package-data]
-nettwin = ["fixtures/*.yaml"]
+nettwin = ["fixtures/*.yaml", "fixtures/*.json"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

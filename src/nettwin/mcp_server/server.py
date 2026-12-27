@@ -18,6 +18,7 @@ import os
 import sys
 from importlib.resources import as_file, files
 from pathlib import Path
+from typing import Literal
 
 from mcp.server.mcpserver import MCPServer
 from pydantic import BaseModel, ConfigDict
@@ -66,6 +67,7 @@ READ_ONLY_TOOLS = frozenset(
         "simulate_link_failure",
         "diagnose_linux",
         "compare_linux_snapshots",
+        "demo_multivendor",
     }
 )
 
@@ -527,6 +529,32 @@ def create_server(topology: Topology) -> MCPServer:
             )
         return LinuxEvidenceResponse(
             ok=True, summary="Scoped snapshot comparison", report=report,
+        )
+
+    @server.tool(
+        description=(
+            "Replay a bundled synthetic Cisco/FortiGate candidate path or route-removal "
+            "scenario. No caller-supplied evidence, file paths, SSH or configuration changes. "
+            "The result is not a real network diagnosis."
+        )
+    )
+    def demo_multivendor(
+        scenario: Literal["diagnosis", "route_removal"] = "diagnosis",
+    ) -> LinuxEvidenceResponse:
+        from nettwin.collect.lab_bundle import LabBundle, analyze_bundle
+
+        try:
+            resource = files("nettwin").joinpath("fixtures", "multivendor-lab.json")
+            bundle = LabBundle.model_validate_json(resource.read_bytes())
+            result = analyze_bundle(bundle, what_if=scenario == "route_removal")
+        except (OSError, ValueError):
+            return LinuxEvidenceResponse(
+                ok=False, summary="Synthetic replay failed",
+                error=ErrorDetail(code="invalid_input", message="Bundled scenario unavailable."),
+            )
+        return LinuxEvidenceResponse(
+            ok=True, summary="Synthetic multi-vendor replay only",
+            report=result.model_dump(mode="json"),
         )
 
     return server

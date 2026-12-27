@@ -1,0 +1,30 @@
+name: Virtual network lab
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'scripts/frr_lab_smoke.sh'
+      - '.github/workflows/virtual-lab.yml'
+permissions:
+  contents: read
+jobs:
+  frr:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash scripts/frr_lab_smoke.sh
+  virtualization-preflight:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: |
+          lscpu
+          free -h
+          df -h /
+          if test -c /dev/kvm; then
+            echo "KVM device present"
+            ls -l /dev/kvm
+          else
+            echo "KVM unavailable; QEMU software emulation required"
+          fi
