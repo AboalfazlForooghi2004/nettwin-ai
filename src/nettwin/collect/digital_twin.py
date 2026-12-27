@@ -16,6 +16,7 @@ from nettwin.collect.linux_context import LinuxRoutingContext, linux_routing_con
 from nettwin.collect.linux_l2 import LinuxL2Context, linux_l2_context
 from nettwin.collect.linux_tunnels import LinuxTunnelContext, linux_tunnel_context
 from nettwin.collect.normalized_facts import EvidenceRef, NetworkFacts, normalize_facts
+from nettwin.collect.openflow_inventory import FlowInventory
 from nettwin.collect.ovs_evidence import OvsDatabaseContext, OvsEvidence, normalize_ovs
 
 
@@ -80,12 +81,21 @@ class ScopedOvsDatabase(BaseModel):
     freshness: SectionFreshness
 
 
+class ScopedOpenFlowSwitch(BaseModel):
+    model_config = ConfigDict(frozen=True)
+    device_id: str
+    switch_scope_id: str
+    inventory: FlowInventory
+    freshness: SectionFreshness
+
+
 class DigitalTwin(BaseModel):
     model_config = ConfigDict(frozen=True)
     evaluated_at: AwareDatetime
     devices: tuple[ScopedDevice, ...]
     address_reuse: tuple[AddressReuse, ...]
     ovs_databases: tuple[ScopedOvsDatabase, ...] = ()
+    openflow_switches: tuple[ScopedOpenFlowSwitch, ...] = ()
     limitations: tuple[str, ...]
 
 
@@ -182,6 +192,7 @@ def _addresses(envelope: EvidenceEnvelope) -> tuple[AddressFact, ...]:
 def build_twin(
     envelopes: list[EvidenceEnvelope], *, evaluated_at: datetime, max_age: timedelta,
     ovs_evidence: list[OvsEvidence] | None = None,
+    openflow_switches: list[ScopedOpenFlowSwitch] | None = None,
 ) -> DigitalTwin:
     """Keep device/scope identity separate; require explicit time and age policy."""
     if evaluated_at.utcoffset() is None:
@@ -238,7 +249,27 @@ def build_twin(
             facts=normalize_ovs(capture),
             freshness=SectionFreshness(section="ovsdb", status=status, observed_at=observed_at),
         ))
+    switches = sorted(openflow_switches or [], key=lambda e: (e.device_id, e.switch_scope_id))
+    if len({(e.device_id, e.switch_scope_id) for e in switches}) != len(switches):
+        raise ValueError("duplicate OpenFlow scope")
+    checked = []
+    for switch in switches:
+        observed = switch.freshness.observed_at
+        if not switch.inventory.complete or switch.freshness.status == Freshness.NOT_OBSERVED:
+            status = Freshness.NOT_OBSERVED
+        elif observed is None:
+            status = Freshness.UNKNOWN
+        elif observed > evaluated_at:
+            status = Freshness.FUTURE
+        elif evaluated_at - observed > max_age:
+            status = Freshness.STALE
+        else:
+            status = Freshness.FRESH
+        checked.append(switch.model_copy(update={
+            "freshness": SectionFreshness(section="openflow", status=status, observed_at=observed),
+        }))
     return DigitalTwin(
+        openflow_switches=tuple(checked),
         evaluated_at=evaluated_at, devices=tuple(devices), address_reuse=reuse,
         ovs_databases=tuple(ovs_databases),
         limitations=(
