@@ -10,6 +10,7 @@ import math
 import re
 import subprocess
 from datetime import UTC, datetime
+from ipaddress import ip_address
 from pathlib import PurePosixPath
 from types import MappingProxyType
 from typing import Any
@@ -53,6 +54,28 @@ def _reject_constant(_value: str) -> None:
     raise ValueError("nonfinite OVSDB value")
 
 
+def _valid_option(kind: object, key: str, value: object) -> bool:
+    if not isinstance(value, str) or not 1 <= len(value) <= 255 or not value.isprintable():
+        return False
+    if kind == "patch":
+        return key == "peer" and value == value.strip()
+    if kind not in ("vxlan", "geneve"):
+        return False
+    if key in ("local_ip", "remote_ip"):
+        if value == "flow":
+            return True
+        try:
+            return "%" not in value and not ip_address(value).is_unspecified
+        except ValueError:
+            return False
+    if key in ("key", "in_key", "out_key"):
+        return value == "flow" or (
+            value.isascii() and value.isdecimal() and len(value) <= 8 and int(value) < 2**24
+        )
+    return (key == "dst_port" and value.isascii() and value.isdecimal()
+            and len(value) <= 5 and 1 <= int(value) <= 65535)
+
+
 def valid_ovs_tables(tables: object) -> bool:
     """The selected column profile is exact; unrelated columns are not accepted."""
     return isinstance(tables, dict) and set(tables) == set(OVS_COLUMNS) and all(
@@ -61,7 +84,7 @@ def valid_ovs_tables(tables: object) -> bool:
                 set(row) == set(columns) or (
                     name == "Interface" and set(row) == set(columns) | {"selected_options"}
                     and isinstance(row["selected_options"], dict)
-                    and all(isinstance(k, str) and isinstance(v, str)
+                    and all(isinstance(k, str) and _valid_option(row['type'], k, v)
                             for k, v in row["selected_options"].items())
                 )
             ) for row in tables[name]
@@ -85,7 +108,7 @@ def _decode_reply(body: bytes, *, include_options: bool = False) -> dict:
         if not isinstance(tables["Interface"], list):
             raise ValueError("invalid interface rows")
         for row in tables["Interface"]:
-            if not isinstance(row, dict) or "options" not in row or "type" not in row:
+            if not isinstance(row, dict) or set(row) != set(OVS_COLUMNS["Interface"]) | {"options"}:
                 raise ValueError("missing interface options")
             raw = row.pop("options")
             if not isinstance(raw, list) or len(raw) != 2 or raw[0] != "map":
@@ -106,9 +129,13 @@ def _decode_reply(body: bytes, *, include_options: bool = False) -> dict:
                 if key in seen:
                     raise ValueError("duplicate options key")
                 seen.add(key)
-                if key in allowed and len(value) <= 255 and value.isprintable():
+                if key in allowed and _valid_option(row['type'], key, value):
                     clean[key] = value
             row["selected_options"] = clean
+    if not include_options and isinstance(tables['Interface'], list) and any(
+        isinstance(row, dict) and 'selected_options' in row for row in tables['Interface']
+    ):
+        raise ValueError('unexpected options in default query')
     if not valid_ovs_tables(tables):
         raise ValueError("unexpected OVSDB table or column shape")
     return tables
