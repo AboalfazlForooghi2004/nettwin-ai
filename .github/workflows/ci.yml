@@ -39,6 +39,26 @@ jobs:
           print(f"collected: {total}")
           assert total > 300, f"only {total} tests collected"
           PY
+  vendor-poc:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - vendor: Cisco
+            tests: tests/test_cisco_collector.py tests/test_cisco_export.py tests/test_cisco_restconf.py tests/test_restconf_transport.py
+          - vendor: FortiGate
+            tests: tests/test_fortios.py tests/test_fortios_direct.py tests/test_fortios_rest.py
+          - vendor: MultiVendor
+            tests: tests/test_pnetlab_fixture.py tests/test_lab_fixtures.py tests/test_lab_bundle.py tests/test_recursive_discovery.py tests/test_multidevice_discovery.py
+    name: Vendor fixture PoC (${{ matrix.vendor }})
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -e '.[dev,collect,progress]'
+      - run: python -m pytest ${{ matrix.tests }}
   namespace-smoke:
     runs-on: ubuntu-latest
     steps:
